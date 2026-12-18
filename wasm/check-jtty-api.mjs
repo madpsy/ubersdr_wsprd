@@ -65,6 +65,14 @@ function run(name, float) {
     return have === want;
 }
 
+// The options are optional.
+{
+    const d = new jtty.JttyDecoder();
+    d.push(new Int16Array(12000));
+    d.end();
+    d.delete();
+}
+
 const re = new RegExp(sel);
 const cases = fs.readdirSync(data).filter((f) => f.endsWith(".args")).map((f) => f.slice(0, -5)).filter((c) => re.test(c)).sort();
 let failed = 0;

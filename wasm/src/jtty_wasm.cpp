@@ -30,6 +30,7 @@ public:
     // options: nsps (240, 320, 384 or 480: samples a symbol, default 384),
     // nfa and nfb (the audio searched, Hz, default 200 and 2800), f0 and
     // ftol (the window channel 0 searches first, default 1500 +- 50).
+    JttyDecoder() : JttyDecoder(val::undefined()) {}
     explicit JttyDecoder(const val& options) {
         auto has = [&](const char* k) {
             return !options.isUndefined() && !options.isNull() && options.hasOwnProperty(k) && !options[k].isUndefined();
@@ -111,6 +112,7 @@ private:
 
 EMSCRIPTEN_BINDINGS(jtty) {
     emscripten::class_<JttyDecoder>("JttyDecoder")
+        .constructor<>()
         .constructor<val>()
         .function("push", &JttyDecoder::push)
         .function("end", &JttyDecoder::end);
