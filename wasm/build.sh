@@ -30,6 +30,7 @@
 #   wasm/build.sh --version TAG  built as release TAG (jt9 -v, package.json)
 set -euo pipefail
 
+args=("$@")
 pack=false
 version=""
 while [ $# -gt 0 ]; do
@@ -56,7 +57,7 @@ if ! command -v emcc >/dev/null && [ -z "${WASM_IN_DOCKER:-}" ] && command -v do
     image=${EMSDK_IMAGE:-emscripten/emsdk:4.0.10}
     echo "emcc not found: building in Docker ($image)"
     exec docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e WASM_IN_DOCKER=1 -v "$root:$root" -w "$root" "$image" \
-        bash "$here/build.sh" "$@"
+        bash "$here/build.sh" "${args[@]}"
 fi
 command -v emcc >/dev/null || { echo "emcc not found: install emsdk (EMSDK=$emsdk), or Docker for emsdk's image" >&2; exit 1; }
 
