@@ -49,7 +49,7 @@ dist=$here/dist
 emsdk=${EMSDK:-$HOME/emsdk}
 if ! command -v emcc >/dev/null; then
     # shellcheck disable=SC1091
-    source "$emsdk/emsdk_env.sh" >/dev/null 2>&1
+    [ -f "$emsdk/emsdk_env.sh" ] && source "$emsdk/emsdk_env.sh" >/dev/null 2>&1 || true
 fi
 # No Emscripten here: the same build in emsdk's image, when Docker is usable.
 if ! command -v emcc >/dev/null && [ -z "${WASM_IN_DOCKER:-}" ] && command -v docker >/dev/null && docker info >/dev/null 2>&1; then
