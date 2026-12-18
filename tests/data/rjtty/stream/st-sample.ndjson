@@ -1,0 +1,11 @@
+{"id":1,"freq":1507.6,"start":3.137,"latest":3.137,"snr":-2,"state":"growing","text":"RAN A"}
+{"id":1,"freq":1506.9,"start":3.137,"latest":5.024,"snr":-2,"state":"growing","text":"RAN ALL NI"}
+{"id":1,"freq":1506.3,"start":3.137,"latest":6.911,"snr":-2,"state":"growing","text":"RAN ALL NIGHT O"}
+{"id":1,"freq":1507.0,"start":3.137,"latest":8.801,"snr":-2,"state":"growing","text":"RAN ALL NIGHT ON BAN"}
+{"id":1,"freq":1506.9,"start":3.137,"latest":10.687,"snr":-2,"state":"growing","text":"RAN ALL NIGHT ON BAND NOI"}
+{"id":1,"freq":1506.1,"start":3.137,"latest":12.576,"snr":-2,"state":"growing","text":"RAN ALL NIGHT ON BAND NOISE -"}
+{"id":1,"freq":1507.6,"start":3.137,"latest":14.465,"snr":-2,"state":"growing","text":"RAN ALL NIGHT ON BAND NOISE - NO FA"}
+{"id":1,"freq":1506.1,"start":3.137,"latest":16.353,"snr":-2,"state":"growing","text":"RAN ALL NIGHT ON BAND NOISE - NO FALSE D"}
+{"id":1,"freq":1505.6,"start":3.137,"latest":18.240,"snr":-2,"state":"growing","text":"RAN ALL NIGHT ON BAND NOISE - NO FALSE DECODE"}
+{"id":1,"freq":1506.9,"start":3.137,"latest":20.127,"snr":-2,"state":"complete","text":"RAN ALL NIGHT ON BAND NOISE - NO FALSE DECODES!"}
+{"id":2,"freq":1695.6,"start":24.442,"latest":24.442,"snr":-17,"state":"complete","text":"4>-P'"}

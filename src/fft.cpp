@@ -11,9 +11,12 @@ namespace skimmer {
 
 namespace {
 
+// Never destroyed: objects that outlive it at exit plan and destroy FFTW plans
+// under it in their destructors (JS8's decoder, a global), and a lock
+// destroyed first throws on macOS (glibc's goes on working).
 std::mutex& planner_lock() {
-    static std::mutex m;
-    return m;
+    static std::mutex* const m = new std::mutex;
+    return *m;
 }
 
 }  // namespace

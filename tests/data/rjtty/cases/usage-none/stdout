@@ -1,0 +1,4 @@
+ Usage:    rjtty smin ndebug nsps  f0  ftol  fname [...]
+ Examples: rjtty  4.6   0    384  1500  50  000000_000001.wav
+           rjtty  4.6   1    240  1500  50  *.wav
+ nsps choices are: 240, 320, 384, 480 samples/symbol

@@ -1,0 +1,25 @@
+{"id":1,"freq":2532.7,"start":1.596,"latest":1.596,"snr":-10,"state":"complete","text":"KP4SX"}
+{"id":2,"freq":1220.2,"start":2.564,"latest":2.564,"snr":-5,"state":"complete","text":"N2PPI"}
+{"id":3,"freq":1162.4,"start":1.064,"latest":1.064,"snr":-9,"state":"complete","text":"PY7BC"}
+{"id":4,"freq":1500.5,"start":3.051,"latest":3.051,"snr":-11,"state":"complete","text":"599 123"}
+{"id":5,"freq":460.7,"start":2.920,"latest":2.920,"snr":-6,"state":"complete","text":"LV7QFH"}
+{"id":6,"freq":930.2,"start":3.076,"latest":3.076,"snr":-6,"state":"complete","text":"N8HMG"}
+{"id":7,"freq":1548.6,"start":2.642,"latest":2.642,"snr":-11,"state":"complete","text":"N6GP"}
+{"id":8,"freq":1483.9,"start":0.295,"latest":0.295,"snr":-9,"state":"complete","text":"K7CAH"}
+{"id":9,"freq":860.6,"start":0.456,"latest":0.456,"snr":-8,"state":"complete","text":"K5CIA"}
+{"id":10,"freq":1982.7,"start":0.132,"latest":0.132,"snr":-10,"state":"complete","text":"EA1AAE"}
+{"id":11,"freq":1810.5,"start":0.750,"latest":0.750,"snr":-6,"state":"complete","text":"IU8CNE"}
+{"id":12,"freq":1222.4,"start":1.964,"latest":1.964,"snr":-4,"state":"complete","text":"AC9QI"}
+{"id":13,"freq":1499.8,"start":3.090,"latest":3.090,"snr":-9,"state":"complete","text":"599 123"}
+{"id":14,"freq":1564.5,"start":1.708,"latest":1.708,"snr":-11,"state":"complete","text":"KA9KQH"}
+{"id":15,"freq":2543.7,"start":3.628,"latest":3.628,"snr":-10,"state":"complete","text":"CF7GEM"}
+{"id":16,"freq":941.2,"start":3.946,"latest":3.946,"snr":-11,"state":"complete","text":"GI4FUE"}
+{"id":17,"freq":1348.4,"start":3.934,"latest":3.934,"snr":-6,"state":"complete","text":"K2AK"}
+{"id":18,"freq":1951.9,"start":0.164,"latest":0.164,"snr":-12,"state":"complete","text":"K2AK"}
+{"id":19,"freq":1500.8,"start":2.167,"latest":2.167,"snr":-11,"state":"complete","text":"599 123"}
+{"id":20,"freq":1713.9,"start":2.780,"latest":2.780,"snr":-9,"state":"complete","text":"WA2HIP"}
+{"id":21,"freq":1719.0,"start":2.538,"latest":2.538,"snr":-10,"state":"complete","text":"K5CIA"}
+{"id":22,"freq":946.3,"start":2.930,"latest":2.930,"snr":-8,"state":"complete","text":"CF7GEM"}
+{"id":23,"freq":2436.8,"start":3.020,"latest":3.020,"snr":-10,"state":"complete","text":"EA1AAE"}
+{"id":24,"freq":414.6,"start":3.384,"latest":3.384,"snr":-7,"state":"complete","text":"GI4FUE"}
+{"id":25,"freq":727.3,"start":3.566,"latest":3.566,"snr":-5,"state":"complete","text":"WB2KSP"}

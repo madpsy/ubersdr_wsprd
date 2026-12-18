@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -1478,30 +1479,87 @@ int pack77_wspr_payload_type(const C77& c77) {
 
 const FStr TEXT_ALPHABET(" 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ+-./?");
 
+#if defined(__SIZEOF_INT128__)
+using Text71 = unsigned __int128;
+#else
+// No 128-bit integer (32-bit ARM's GCC): the 71 bits as two 64-bit halves, with
+// only the operations below, exactly as the 128-bit integer's.
+struct Text71 {
+    uint64_t hi = 0, lo = 0;  // hi holds bits 64-70
+    Text71(unsigned v = 0) : lo(v) {}
+    // 42 * v + d and 2 * v + d: each half by 32-bit pieces, carries kept.
+    static Text71 mul_add(const Text71& v, uint32_t m, uint32_t d) {
+        Text71 r;
+        const uint64_t lo_lo = (v.lo & 0xffffffffu) * m + d;
+        const uint64_t lo_hi = (v.lo >> 32) * m + (lo_lo >> 32);
+        r.lo = (lo_hi << 32) | (lo_lo & 0xffffffffu);
+        r.hi = v.hi * m + (lo_hi >> 32);
+        return r;
+    }
+    bool low_bit() const { return lo & 1; }
+    void shift_right() {
+        lo = (lo >> 1) | (hi << 63);
+        hi >>= 1;
+    }
+    // v % 42, and v = v / 42: long division by 32-bit pieces.
+    uint32_t div_mod(uint32_t d) {
+        uint64_t rem = 0;
+        uint64_t* const halves[2] = {&hi, &lo};
+        for (uint64_t* h : halves) {
+            uint64_t q = 0;
+            for (int part = 1; part >= 0; --part) {
+                const uint64_t cur = (rem << 32) | ((*h >> (32 * part)) & 0xffffffffu);
+                q |= (cur / d) << (32 * part);
+                rem = cur % d;
+            }
+            *h = q;
+        }
+        return static_cast<uint32_t>(rem);
+    }
+};
+#endif
+
 FStr packtext77(const FStr& c13) {
     const FStr w = adjustr(c13);
-    unsigned __int128 v = 0;
+    Text71 v = 0;
     for (int i = 1; i <= 13; ++i) {
         int j = index(TEXT_ALPHABET, w(i)) - 1;
         if (j < 0) j = 0;
+#if defined(__SIZEOF_INT128__)
         v = 42 * v + static_cast<unsigned>(j);
+#else
+        v = Text71::mul_add(v, 42, static_cast<uint32_t>(j));
+#endif
     }
     FStr c71 = FStr::blank(71);
     for (int i = 71; i >= 1; --i) {
+#if defined(__SIZEOF_INT128__)
         c71.at(i) = (v & 1) ? '1' : '0';
         v >>= 1;
+#else
+        c71.at(i) = v.low_bit() ? '1' : '0';
+        v.shift_right();
+#endif
     }
     return c71;
 }
 
 FStr unpacktext77(const FStr& c71) {
-    unsigned __int128 v = 0;
+    Text71 v = 0;
+#if defined(__SIZEOF_INT128__)
     for (int i = 1; i <= 71; ++i) v = 2 * v + (c71(i) == '1');
+#else
+    for (int i = 1; i <= 71; ++i) v = Text71::mul_add(v, 2, c71(i) == '1');
+#endif
     FStr c13 = FStr::blank(13);
     for (int i = 13; i >= 1; --i) {
+#if defined(__SIZEOF_INT128__)
         const int ir = static_cast<int>(v % 42);
-        c13.at(i) = TEXT_ALPHABET(ir + 1);
         v = v / 42;
+#else
+        const int ir = static_cast<int>(v.div_mod(42));
+#endif
+        c13.at(i) = TEXT_ALPHABET(ir + 1);
     }
     return c13;
 }

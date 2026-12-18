@@ -1,0 +1,4 @@
+At line 57 of file /src/lib/jtty/rjtty.f90 (unit = 10)
+Fortran runtime error: Cannot open file 'REPO/recordings/rjtty-sim/odd/no-such-file.wav': No such file or directory
+
+Error termination.

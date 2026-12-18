@@ -1,0 +1,95 @@
+# scripts/rjtty-oracle.sh's cases: NAME rjtty|stream ARGS...
+# rjtty: rjtty's own arguments (smin ndebug nsps f0 ftol files...).
+# stream: rjtty-stream-oracle's (nsps nfa nfb f0 ftol chunk files...), as
+#   rjtty -0 takes them (the chunk is the harness's; every chunk prints the same).
+# @DIR is every .wav in recordings/DIR, sorted; @DIR/FILE one file.
+
+# ---- the command line
+usage-none        rjtty
+usage-five        rjtty 4.6 0 384 1500 50
+missing-file      rjtty 4.6 0 384 1500 50 @rjtty-sim/odd/no-such-file.wav
+bad-nsps          rjtty 4.6 0 300 1500 50 @rjtty-real/sample
+
+# ---- WSJT-X's sample
+sample            rjtty 4.6 0 384 1500 50 @rjtty-real/sample
+sample-d1         rjtty 4.6 1 384 1500 50 @rjtty-real/sample
+sample-d2         rjtty 4.6 2 384 1500 50 @rjtty-real/sample
+sample-smin3      rjtty 3.0 0 384 1500 50 @rjtty-real/sample
+sample-smin7      rjtty 7.0 0 384 1500 50 @rjtty-real/sample
+sample-f1700      rjtty 4.6 1 384 1700 20 @rjtty-real/sample
+sample-ftol0      rjtty 4.6 1 384 1500 0 @rjtty-real/sample
+sample-n240       rjtty 4.6 1 240 1500 50 @rjtty-real/sample
+sample-n320       rjtty 4.6 1 320 1500 50 @rjtty-real/sample
+sample-n480       rjtty 4.6 1 480 1500 50 @rjtty-real/sample
+sample-twice      rjtty 4.6 1 384 1500 50 @rjtty-real/sample @rjtty-real/sample
+
+# ---- odd files
+odd-header-only   rjtty 4.6 1 384 1500 50 @rjtty-sim/odd/header-only.wav
+odd-one-second    rjtty 4.6 1 384 1500 50 @rjtty-sim/odd/one-second.wav
+odd-long          rjtty 4.6 1 384 1500 50 @rjtty-sim/odd/long-211s.wav
+odd-claims-double rjtty 4.6 1 384 1500 50 @rjtty-sim/odd/claims-double.wav
+odd-bytes         rjtty 4.6 1 384 1500 50 @rjtty-sim/odd/odd-bytes.wav
+odd-empty         rjtty 4.6 1 384 1500 50 @rjtty-sim/odd/empty.wav
+odd-short-1s      rjtty 4.6 1 384 1500 50 @rjtty-sim/odd/short-1s.wav
+odd-short-22s5    rjtty 4.6 1 384 1500 50 @rjtty-sim/odd/short-22s5.wav
+odd-then-sample   rjtty 4.6 1 384 1500 50 @rjtty-sim/odd/short-1s.wav @rjtty-real/sample
+
+# ---- generated, every symbol length
+s240-cq           rjtty 4.6 1 240 1500 50 @rjtty-sim/s240-cq
+s240-weak         rjtty 4.6 1 240 1500 50 @rjtty-sim/s240-weak
+s240-long         rjtty 4.6 1 240 1500 50 @rjtty-sim/s240-long
+s240-mm           rjtty 4.6 1 240 1500 50 @rjtty-sim/s240-mm
+q240-busy         rjtty 4.6 1 240 1500 50 @rjtty-sim/q240-busy
+s320-cq           rjtty 4.6 1 320 1500 50 @rjtty-sim/s320-cq
+s320-weak         rjtty 4.6 1 320 1500 50 @rjtty-sim/s320-weak
+s320-long         rjtty 4.6 1 320 1500 50 @rjtty-sim/s320-long
+s320-mm           rjtty 4.6 1 320 1500 50 @rjtty-sim/s320-mm
+q320-busy         rjtty 4.6 1 320 1500 50 @rjtty-sim/q320-busy
+s384-cq           rjtty 4.6 1 384 1500 50 @rjtty-sim/s384-cq
+s384-weak         rjtty 4.6 1 384 1500 50 @rjtty-sim/s384-weak
+s384-long         rjtty 4.6 1 384 1500 50 @rjtty-sim/s384-long
+s384-mm           rjtty 4.6 1 384 1500 50 @rjtty-sim/s384-mm
+q384-busy         rjtty 4.6 1 384 1500 50 @rjtty-sim/q384-busy
+s480-cq           rjtty 4.6 1 480 1500 50 @rjtty-sim/s480-cq
+s480-weak         rjtty 4.6 1 480 1500 50 @rjtty-sim/s480-weak
+s480-long         rjtty 4.6 1 480 1500 50 @rjtty-sim/s480-long
+s480-mm           rjtty 4.6 1 480 1500 50 @rjtty-sim/s480-mm
+q480-busy         rjtty 4.6 1 480 1500 50 @rjtty-sim/q480-busy
+
+# ---- generated, 384
+s384-snr-14       rjtty 4.6 1 384 1500 50 @rjtty-sim/s384-snr-14
+s384-snr-16       rjtty 4.6 1 384 1500 50 @rjtty-sim/s384-snr-16
+s384-snr-18       rjtty 4.6 1 384 1500 50 @rjtty-sim/s384-snr-18
+s384-snr-20       rjtty 4.6 1 384 1500 50 @rjtty-sim/s384-snr-20
+s384-fd           rjtty 4.6 1 384 1500 50 @rjtty-sim/s384-fd
+s384-rr           rjtty 4.6 1 384 1500 50 @rjtty-sim/s384-rr
+s384-punct        rjtty 4.6 1 384 1500 50 @rjtty-sim/s384-punct
+s384-hd           rjtty 4.6 1 384 1500 50 @rjtty-sim/s384-hd
+s384-late         rjtty 4.6 1 384 1500 50 @rjtty-sim/s384-late
+s384-edge         rjtty 4.6 1 384 2750 50 @rjtty-sim/s384-edge
+s384-low          rjtty 4.6 1 384 260 50 @rjtty-sim/s384-low
+s384-noise        rjtty 4.6 1 384 1500 50 @rjtty-sim/s384-noise
+q384-wide         rjtty 4.6 1 384 1500 50 @rjtty-sim/q384-wide
+q384-dense        rjtty 4.6 1 384 1500 50 @rjtty-sim/q384-dense
+q384-hm           rjtty 4.6 1 384 1500 50 @rjtty-sim/q384-hm
+q384-busy-d0      rjtty 4.6 0 384 1500 50 @rjtty-sim/q384-busy
+q384-busy-d2      rjtty 4.6 2 384 1500 50 @rjtty-sim/q384-busy
+q384-wide-f1758   rjtty 4.6 1 384 1758 100 @rjtty-sim/q384-wide
+s384-weak-smin3   rjtty 3.0 1 384 1500 50 @rjtty-sim/s384-weak
+
+# ---- streaming (the GUI's receiver: 200-2800 Hz)
+st-sample         stream 384 200 2800 1500 50 3456 @rjtty-real/sample
+st-sample-n480    stream 480 200 2800 1500 50 3456 @rjtty-real/sample
+st-s240-long      stream 240 200 2800 1500 50 3456 @rjtty-sim/s240-long
+st-s320-mm        stream 320 200 2800 1500 50 3456 @rjtty-sim/s320-mm
+st-s384-cq        stream 384 200 2800 1500 50 3456 @rjtty-sim/s384-cq
+st-s384-long      stream 384 200 2800 1500 50 3456 @rjtty-sim/s384-long
+st-s384-snr-18    stream 384 200 2800 1500 50 3456 @rjtty-sim/s384-snr-18
+st-s384-punct     stream 384 200 2800 1500 50 3456 @rjtty-sim/s384-punct
+st-s384-noise     stream 384 200 2800 1500 50 3456 @rjtty-sim/s384-noise
+st-q384-busy      stream 384 200 2800 1500 50 3456 @rjtty-sim/q384-busy
+st-q384-wide      stream 384 200 2800 1500 50 3456 @rjtty-sim/q384-wide
+st-q384-dense     stream 384 200 2800 1500 50 3456 @rjtty-sim/q384-dense
+st-q480-busy      stream 480 200 2800 1500 50 3456 @rjtty-sim/q480-busy
+st-odd-long       stream 384 200 2800 1500 50 3456 @rjtty-sim/odd/long-211s.wav
+st-narrow         stream 384 1400 1600 1500 50 3456 @rjtty-sim/q384-wide

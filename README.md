@@ -1,8 +1,8 @@
-# wsprd and jt9
+# wsprd, jt9 and rjtty
 
-WSJT-X's WSPR decoder, `wsprd`, and its `jt9` for FST4W, FT8, FT4 and
-MSK144 (and FT2, as WSJT-X improved decodes it), rewritten in C++ to take a
-fraction of the CPU.
+WSJT-X's WSPR decoder, `wsprd`, its `jt9` for FST4W, FT8, FT4 and
+MSK144 (and FT2, as WSJT-X improved decodes it), and its JTTY receiver,
+`rjtty`, rewritten in C++ to take a fraction of the CPU.
 
 **A drop-in replacement for WSJT-X's `wsprd`.** It takes exactly the same
 arguments, plus one more (`-n`), and gives the same output and files, byte
@@ -48,6 +48,12 @@ itself, which runs it for every mode: see [jt9: FST4W](#jt9-fst4w),
 [jt9: FT8](#jt9-ft8), [jt9: FT4](#jt9-ft4), [jt9: FT2](#jt9-ft2) and
 [jt9: MSK144](#jt9-msk144).
 
+**And `rjtty` for JTTY.** WSJT-X 3.3.0-beta13's JTTY receiver (`lib/jtty`),
+the same command line and output as its `rjtty`, byte for byte, in half
+to three fifths of its CPU; and `rjtty -0`, its streaming receive context (what WSJT-X's
+GUI runs as the audio comes) on 12 kHz audio from standard input, each
+message update a JSON line. See [rjtty: JTTY](#rjtty-jtty).
+
 Originally designed for UberSDR Skimmer.
 
 ## Download
@@ -64,8 +70,10 @@ your operating system and CPU from the
 | `jt9-linux-x86_64` | `jt9` (FST4W, FT8, FT4, FT2 and MSK144) for Linux on an x86-64 CPU with AVX2 |
 | `jt9-linux-aarch64` | `jt9` (FST4W, FT8, FT4, FT2 and MSK144) for Linux on 64-bit ARM |
 | `jt9-windows-x86_64.exe` | `jt9` (FST4W, FT8, FT4, FT2 and MSK144) for 64-bit Windows 10 or 11 on an x86-64 CPU with AVX2 |
-| `jt9-wasm.tgz` | the FT8, FT4, FT2 and MSK144 decoders in WebAssembly, for JavaScript (a browser, a Web Worker or Node): see [WebAssembly](#webassembly-wspr-ft8-ft4-and-ft2-in-javascript) |
+| `rjtty-linux-x86_64`, `rjtty-linux-aarch64`, `rjtty-windows-x86_64.exe` | `rjtty` (JTTY) for Linux on x86-64 with AVX2 or 64-bit ARM, and 64-bit Windows: see [rjtty: JTTY](#rjtty-jtty) |
+| `jt9-wasm.tgz` | the FT8, FT4, FT2 and MSK144 decoders in WebAssembly, for JavaScript (a browser, a Web Worker or Node): see [WebAssembly](#webassembly-wspr-ft8-ft4-ft2-msk144-and-jtty-in-javascript) |
 | `wsprd-wasm.tgz` | `wsprd` in WebAssembly, for JavaScript likewise |
+| `jtty-wasm.tgz` | the JTTY receiver in WebAssembly, for JavaScript likewise |
 | `ft8nn-jt9.onnx` | the model for `jt9 -8 --nn` (optional): see [--nn](#--nn-a-neural-network-for-the-ft8-signals-missed) |
 | `onnxruntime-linux-x86_64.tgz`, `onnxruntime-linux-aarch64.tgz`, `onnxruntime-windows-x86_64.zip` | ONNX Runtime's library, for `jt9 --nn` only: unpack it beside `jt9` (on Windows with the Visual C++ runtime DLLs it needs) |
 
@@ -632,12 +640,54 @@ Run by jt9-decode, against WSJT-X 3.1.0's own `jt9` run by it on the same
 recorded periods (FT8 and FT4 at every depth: 27 periods, 1,135 decodes), every
 decode line was the same.
 
-## WebAssembly: WSPR, FT8, FT4, FT2 and MSK144 in JavaScript
+## rjtty: JTTY
 
-Each release has two packages for JavaScript in a browser, a Web Worker or
-Node 18 or later, nothing else to install: `wsprd-wasm.tgz`, `wsprd`, and
-`jt9-wasm.tgz`, `jt9`'s FT8, FT4, FT2 and MSK144 decoders, built to
-WebAssembly.
+```
+rjtty smin ndebug nsps f0 ftol file.wav [...]
+rjtty -0 nsps nfa nfb f0 ftol [file.wav ...]
+```
+
+JTTY is WSJT-X's keyboard-to-keyboard mode, new in 3.3.0: 4-GFSK frames of
+five characters or a call, 13 sync and 46 coded symbols each, sent one after
+another into running messages, at 31.25 baud (`nsps` 384; 240, 320 and 480
+too). WSJT-X decodes it with `lib/jtty`, not `jt9`: its `rjtty` decodes WAV
+files, and its GUI runs the same receiver as the audio comes. This `rjtty`
+is that code at 3.3.0-beta13, rewritten in C++.
+
+**The same output, byte for byte.** `rjtty 4.6 0 384 1500 50 *.wav` prints
+what WSJT-X's prints: each message as it grows, frame by frame, its audio
+frequency and text (with `ndebug` 1, its debug lines too), and the same
+errors and exit statuses. The files are one stream, as WSJT-X's `rjtty`
+takes them; `smin` is the sync threshold, `f0` and `ftol` the window
+searched first and most keenly (Hz), `nsps` the speed.
+
+**`rjtty -0`: the receive context, streaming.** WSJT-X's GUI decodes JTTY
+a quarter frame at a time as the audio comes, each message's update handed
+on as it grows, completes, expires or the reception ends; `rjtty -0` is that
+receiver on 12 kHz 16-bit mono audio from standard input (a WAV header at
+its start skipped), or on each file given, one reception a file. One JSON
+line an update:
+
+```
+{"id":1,"freq":1507.6,"start":3.137,"latest":5.024,"snr":-2,"state":"growing","text":"RAN ALL NI"}
+```
+
+`start` and `latest` are seconds from the reception's first sample, `snr`
+the first frame's in 2500 Hz, `state` `growing`, `complete`, `expired` or
+`ended`, missed frames in `text` as ` ... `. The lines are WSJT-X's receive
+context's, driven from the same audio, and do not depend on how the audio
+arrives: `arecord -f S16_LE -r 12000 -c 1 | rjtty -0 384 200 2800 1500 50`.
+
+Linux (x86-64 with AVX2, 64-bit ARM) and Windows, one file each with FFTW
+built in. See [rjtty](#rjtty) for its CPU and
+[Checking it](#checking-it-against-wsjt-xs-own) for how it is checked.
+
+## WebAssembly: WSPR, FT8, FT4, FT2, MSK144 and JTTY in JavaScript
+
+Each release has three packages for JavaScript in a browser, a Web Worker or
+Node 18 or later, nothing else to install: `wsprd-wasm.tgz`, `wsprd`;
+`jt9-wasm.tgz`, `jt9`'s FT8, FT4, FT2 and MSK144 decoders; and
+`jtty-wasm.tgz`, the JTTY receiver, built to WebAssembly.
 
 ### wsprd-wasm.tgz
 
@@ -716,6 +766,34 @@ depth 2 took 86 s against the native `jt9`'s 34 s, about 2 s a period, and
 FT4 and FT2 about four times the native time. Run it in a Web Worker in a
 browser so the page does not stop while it decodes.
 
+### jtty-wasm.tgz
+
+The JTTY receiver, `rjtty -0`'s, for JavaScript: give it the audio as it
+comes and it hands back each message's updates, the same as `rjtty -0`
+prints, line for line, however the audio is divided between calls. It also
+holds `rjtty`'s command line for Node (`npx rjtty-wasm 4.6 0 384 1500 50
+file.wav`, and `-0`). Both print what WSJT-X's own print, byte for byte, on
+every case of `tests/data/rjtty`.
+
+```
+npm install https://github.com/madpsy/ubersdr_wsprd/releases/download/latest/jtty-wasm.tgz
+```
+
+```js
+import createJtty from "ubersdr-jtty-wasm";
+
+const jtty = await createJtty();
+const dec = new jtty.JttyDecoder({ nsps: 384, f0: 1500, ftol: 50 });
+// 12 kHz audio, any length at a time: an Int16Array or a Float32Array (-1..1).
+for (const u of dec.push(samples)) console.log(u.id, u.freq, u.state, u.text);
+for (const u of dec.end()) console.log(u.id, u.state, u.text);   // the audio ended
+```
+
+WebAssembly is slower than native code, and its FFTs are FFTW's plain code:
+under Node on x86-64 (the inputs of [rjtty's CPU](#rjtty)) one stream took
+11 to 18% of a core, about five times the native `rjtty` and three times
+WSJT-X's, and 211 s of audio 17.8 s. Run it in a Web Worker in a browser.
+
 ### Building them
 
 Building them needs Emscripten ([emsdk](https://emscripten.org/docs/getting_started/downloads.html)):
@@ -725,7 +803,9 @@ build/wsprd` checks them against the native programs, byte for byte: `jt9`'s
 command line and the JavaScript API on every FT8, FT4, FT2 and MSK144
 recording here at depths 1 to 3 (MSK144's with `--msk-swl` and `--msk-shmsg`
 too), and `wsprd`'s command line and API on every WSPR
-recording here under eight option sets.
+recording here under eight option sets. `wasm/check-jtty.sh` checks the
+JTTY package against WSJT-X's stored outputs: `rjtty.cjs` on every case of
+`tests/data/rjtty`, and the JavaScript API on every streaming case.
 
 ## Its CPU
 
@@ -870,6 +950,27 @@ and in the LDPC decoder, its messages kept by edge and `tanh` taken eight at a
 time: each value computed from the same operands in the same order as
 WSJT-X's, so the output stays the same.
 
+### rjtty
+
+Against WSJT-X 3.3.0-beta13's `rjtty`, built by WSJT-X's own CMake with its
+Release flags, on an x86-64 machine (Ryzen 9 3900X): user CPU as a share of
+one core for the audio's length (`rjtty 4.6 0 384 1500 FTOL *.wav`, the best
+of five runs), on WSJT-X's JTTY sample and three busy generated sets of
+`recordings/rjtty-sim`; every line printed the same.
+
+| Input | ftol 50: WSJT-X's | this | | ftol 1300: WSJT-X's | this | |
+|---|---:|---:|---:|---:|---:|---:|
+| WSJT-X's sample (one message, 30 s) | 3.35% | 2.04% | 1.6x | 3.98% | 2.27% | 1.8x |
+| q384-busy (five signals in 1200-1800 Hz) | 3.76% | 2.20% | 1.7x | 4.86% | 2.53% | 1.9x |
+| q384-wide (ten across 300-2700 Hz) | 5.12% | 2.96% | 1.7x | 7.87% | 3.60% | 2.2x |
+| s384-hd (one message, a disturbed channel) | 4.61% | 2.49% | 1.9x | 5.72% | 2.82% | 2.0x |
+
+Each run includes planning its FFTs (FFTW_MEASURE, as WSJT-X's does: neither
+keeps wisdom between runs), a fixed cost, so over a longer recording the
+share falls: 211 s of audio took 3.0 s (1.4%). `rjtty -0` takes about a fifth
+more than `rjtty` on the same audio (3.6 s for those 211 s): it decodes each
+quarter frame as it comes, where `rjtty` has the whole file.
+
 ## Building it
 
 Most users only need a prebuilt binary from
@@ -887,8 +988,8 @@ cd ubersdr_wsprd
 ```
 
 That builds for the machine it runs on, x86-64 or arm64 (a Pi builds its own
-in a few minutes): `build/wsprd` and `build/jt9`, and stripped, in
-`build/dist`. Or by hand:
+in a few minutes): `build/wsprd`, `build/jt9` and `build/rjtty`, and stripped, in
+`build/dist`. `./build.sh --rjtty` builds `rjtty` alone. Or by hand:
 
 ```
 cmake -B build -DCMAKE_BUILD_TYPE=Release
@@ -949,6 +1050,13 @@ runs `wsprd` on every case in `tests/data/wsprd/cases` as WSJT-X's was run
 and MSK144 case whose inputs are here (367 of the 395 MSK144 runs that have a reference, and the 3 float runs, 370 in all: the other 28
 use odd WAV files that only `--deep-check` makes; the script counts and prints
 them). The same script checks `jt9.exe` under wine.
+`scripts/rjtty-check.sh` runs `rjtty` on every case in `tests/data/rjtty`
+as WSJT-X 3.3.0-beta13's was run (stdout, stderr and the exit status byte for
+byte), and `rjtty -0` on every streaming case, against the NDJSON WSJT-X's
+receive context printed from the same audio (`scripts/rjtty-oracle.sh` built
+WSJT-X's in Docker and made the cases; `scripts/rjtty-stream-oracle.f90`
+drives its receive context from WAV files); `rjtty.exe` is checked the same
+under wine.
 `scripts/float-input-check.sh` writes each 16-bit recording again as 32-bit
 float, the same samples, and requires `wsprd` (under four option sets) and
 `jt9 --fst4w` to leave the same files from it, byte for byte, and `jt9 --msk144` under
@@ -1062,8 +1170,10 @@ in any case.
 | `src/ft2*.cpp` | WSJT-X improved's FT2: its decoder's FT2 branch (the audio stretched 2x, FT2's sizes and threshold) and `ft2_decoded`'s output, on the FT4 decoder |
 | `src/msk144*.cpp`, `msk40.cpp`, `msk_frontend.cpp` | jt9's MSK144 decoder: WSJT-X's `decode_msk144.f90`, `mskrtd.f90` and what they call (`msk144spd`, `msk144sync`, `msk144decodeframe`, `bpdecode128_90`, `msk144signalquality`, `analytic`), with MSK40's `msk40spd`, `msk40sync`, `msk40decodeframe` and `bpdecode40`; on `packjt77` and FT8's LDPC and maths |
 | `src/jt9_cli.cpp`, `fst4w_jt9.cpp`, `ft8_jt9.cpp`, `ft4_jt9.cpp`, `ft2_jt9.cpp`, `msk144_jt9.cpp`, `jt9_main.cpp` | jt9's command line, files and output: `jt9.f90`, `decoder.f90`, `options.f90` |
+| `src/rjtty.cpp`, `rjtty_cli.cpp`, `rjtty_main.cpp`, `jtty_codec.cpp`, `jtty_viterbi.cpp` | the JTTY receiver: WSJT-X 3.3.0-beta13's `lib/jtty` (`jtty_mdecode`, its receive context, `subtract_jtty`, the code and list decoder), and `rjtty`'s command line, `rjtty.f90` |
 | `wasm/` | the WebAssembly builds: `build.sh`, the JavaScript APIs (`src/ft_wasm.cpp`, `src/wspr_wasm.cpp`), the packages' files and the check against the native programs |
 | `scripts/` | the comparisons with WSJT-X's `wsprd` and `jt9`, and the synthetic periods' generators |
+| `tests/data/rjtty` | WSJT-X's `rjtty`'s and receive context's outputs, case by case, and the inputs' checksums |
 | `tests/data/wsprd`, `tests/data/fst4w`, `tests/data/ft8`, `tests/data/ft4`, `tests/data/ft2`, `tests/data/msk144` | WSJT-X's `wsprd`'s and `jt9`'s outputs (the hybrid's for FT2), case by case, and wsprd's synthetic inputs; for MSK144 also `AB-3.0.2.md`, the differences of WSJT-X 3.0.2 |
 | `recordings/` | the six real WSPR periods, and FT8's, FT4's, FT2's and MSK144's inputs |
 
@@ -1083,7 +1193,8 @@ code, WSJT-X improved 3.2.0, Uwe Risse, DG2YCB, and the WSJT-X developers;
 MSK144's `decode_msk144.f90`, `mskrtd.f90`, `msk144spd.f90`,
 `msk144sync.f90`, `msk144decodeframe.f90`, `bpdecode128_90.f90` and the MSK40
 routines, Joe Taylor, K1JT, and Steven Franke, K9AN, and the call hash,
-`lookup3.c`, Bob Jenkins, 2006, public domain. The
+`lookup3.c`, Bob Jenkins, 2006, public domain; JTTY's `lib/jtty`, Joe
+Taylor, K1JT, and the WSJT-X developers. The
 maths functions in `src/ft8_maths.cpp` are the GNU C Library's (LGPL 2.1
 or later).
 

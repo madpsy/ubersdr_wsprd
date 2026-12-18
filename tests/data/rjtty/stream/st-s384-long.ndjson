@@ -1,0 +1,20 @@
+{"id":1,"freq":1501.0,"start":0.104,"latest":0.104,"snr":-9,"state":"growing","text":"K1ABC"}
+{"id":1,"freq":1500.1,"start":0.104,"latest":1.985,"snr":-9,"state":"growing","text":"K1ABC 599 MA"}
+{"id":1,"freq":1501.0,"start":0.104,"latest":3.879,"snr":-9,"state":"growing","text":"K1ABC 599 MA THE Q"}
+{"id":1,"freq":1500.2,"start":0.104,"latest":5.767,"snr":-9,"state":"growing","text":"K1ABC 599 MA THE QUICK"}
+{"id":1,"freq":1497.5,"start":0.104,"latest":7.653,"snr":-9,"state":"growing","text":"K1ABC 599 MA THE QUICK BROWN"}
+{"id":1,"freq":1500.5,"start":0.104,"latest":11.429,"snr":-9,"state":"growing","text":"K1ABC 599 MA THE QUICK BROWN ... JUMPS"}
+{"id":1,"freq":1498.0,"start":0.104,"latest":13.316,"snr":-9,"state":"growing","text":"K1ABC 599 MA THE QUICK BROWN ... JUMPS OVER"}
+{"id":1,"freq":1500.4,"start":0.104,"latest":15.205,"snr":-9,"state":"growing","text":"K1ABC 599 MA THE QUICK BROWN ... JUMPS OVER THE"}
+{"id":1,"freq":1502.5,"start":0.104,"latest":18.986,"snr":-9,"state":"growing","text":"K1ABC 599 MA THE QUICK BROWN ... JUMPS OVER THE ...  DOG 0"}
+{"id":1,"freq":1502.5,"start":0.104,"latest":18.986,"snr":-9,"state":"ended","text":"K1ABC 599 MA THE QUICK BROWN ... JUMPS OVER THE ...  DOG 0"}
+{"id":2,"freq":1501.0,"start":1.990,"latest":1.990,"snr":-8,"state":"growing","text":"599 MA"}
+{"id":2,"freq":1500.1,"start":1.990,"latest":3.877,"snr":-8,"state":"growing","text":"599 MA THE Q"}
+{"id":2,"freq":1497.5,"start":1.990,"latest":7.650,"snr":-8,"state":"growing","text":"599 MA THE Q ... BROWN"}
+{"id":2,"freq":1498.5,"start":1.990,"latest":9.540,"snr":-8,"state":"growing","text":"599 MA THE Q ... BROWN FOX"}
+{"id":2,"freq":1503.2,"start":1.990,"latest":11.425,"snr":-8,"state":"growing","text":"599 MA THE Q ... BROWN FOX JUMPS"}
+{"id":2,"freq":1500.0,"start":1.990,"latest":15.203,"snr":-8,"state":"growing","text":"599 MA THE Q ... BROWN FOX JUMPS ... THE"}
+{"id":2,"freq":1501.7,"start":1.990,"latest":17.094,"snr":-8,"state":"growing","text":"599 MA THE Q ... BROWN FOX JUMPS ... THE LAZY"}
+{"id":2,"freq":1502.0,"start":1.990,"latest":18.977,"snr":-8,"state":"growing","text":"599 MA THE Q ... BROWN FOX JUMPS ... THE LAZY DOG 0"}
+{"id":2,"freq":1500.1,"start":1.990,"latest":20.867,"snr":-8,"state":"growing","text":"599 MA THE Q ... BROWN FOX JUMPS ... THE LAZY DOG 012345"}
+{"id":2,"freq":1499.0,"start":1.990,"latest":22.759,"snr":-8,"state":"complete","text":"599 MA THE Q ... BROWN FOX JUMPS ... THE LAZY DOG 0123456789"}

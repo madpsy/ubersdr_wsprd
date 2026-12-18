@@ -129,3 +129,14 @@ target_compile_options(jt9 PRIVATE -Wall -Wextra)
 # (vendor/onnxruntime); its library is loaded at run time when --nn is given.
 set_property(SOURCE src/ft8_nn.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/vendor/onnxruntime")
 target_link_libraries(jt9 PRIVATE ${CMAKE_DL_LIBS})
+
+# rjtty: WSJT-X 3.3.0-beta13's JTTY receiver (lib/jtty's rjtty), its command
+# line and output to the byte, and rjtty -0, its streaming receive context on
+# 12 kHz PCM, one JSON line a message update (src/rjtty.h). Exact as FT8's
+# is: no contraction, glibc's float maths (src/ft8_maths.cpp).
+set(RJTTY_SOURCES src/rjtty.cpp src/jtty_codec.cpp src/jtty_viterbi.cpp)
+set_source_files_properties(${RJTTY_SOURCES} PROPERTIES COMPILE_OPTIONS "${FT8_FP_OPTIONS}")
+add_executable(rjtty src/rjtty_main.cpp src/rjtty_cli.cpp ${RJTTY_SOURCES} src/ft8_maths.cpp src/fft.cpp src/fft_wisdom.cpp)
+target_include_directories(rjtty PRIVATE src)
+target_link_libraries(rjtty PRIVATE ${WSPRD_FFTW} m Threads::Threads)
+target_compile_options(rjtty PRIVATE -Wall -Wextra)

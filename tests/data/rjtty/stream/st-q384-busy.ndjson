@@ -1,0 +1,20 @@
+{"id":1,"freq":1758.5,"start":1.596,"latest":1.596,"snr":-3,"state":"complete","text":"KP4SX"}
+{"id":2,"freq":1430.4,"start":2.564,"latest":2.564,"snr":-6,"state":"complete","text":"N2PPI"}
+{"id":3,"freq":1240.0,"start":2.918,"latest":2.918,"snr":-4,"state":"complete","text":"LV7QFH"}
+{"id":4,"freq":1499.9,"start":4.939,"latest":4.939,"snr":-10,"state":"growing","text":"ASK"}
+{"id":4,"freq":1499.9,"start":4.939,"latest":4.939,"snr":-10,"state":"ended","text":"ASK"}
+{"id":5,"freq":1699.2,"start":0.236,"latest":0.236,"snr":-1,"state":"complete","text":"KM2J"}
+{"id":6,"freq":1243.7,"start":1.164,"latest":1.164,"snr":-5,"state":"complete","text":"K7CAH"}
+{"id":7,"freq":1500.0,"start":3.038,"latest":3.038,"snr":-11,"state":"growing","text":"LET'S"}
+{"id":7,"freq":1498.5,"start":3.038,"latest":4.927,"snr":-11,"state":"growing","text":"LET'S ASK"}
+{"id":7,"freq":1499.9,"start":3.038,"latest":6.815,"snr":-11,"state":"growing","text":"LET'S ASK BRIAN"}
+{"id":7,"freq":1499.9,"start":3.038,"latest":6.815,"snr":-11,"state":"ended","text":"LET'S ASK BRIAN"}
+{"id":8,"freq":1499.9,"start":0.337,"latest":0.337,"snr":-5,"state":"growing","text":"LET'S"}
+{"id":9,"freq":1792.2,"start":1.182,"latest":1.182,"snr":-13,"state":"complete","text":"W4EIS"}
+{"id":10,"freq":1743.2,"start":1.346,"latest":1.346,"snr":-5,"state":"complete","text":"PY7BC"}
+{"id":11,"freq":1204.8,"start":1.526,"latest":1.526,"snr":-8,"state":"complete","text":"W0OGH"}
+{"id":12,"freq":1488.0,"start":3.798,"latest":3.798,"snr":-9,"state":"complete","text":"PA2GP"}
+{"id":8,"freq":1501.0,"start":0.337,"latest":4.115,"snr":-5,"state":"growing","text":"LET'S ... BRIAN"}
+{"id":8,"freq":1500.7,"start":0.337,"latest":5.999,"snr":-5,"state":"growing","text":"LET'S ... BRIAN WHAT"}
+{"id":8,"freq":1499.8,"start":0.337,"latest":7.889,"snr":-5,"state":"growing","text":"LET'S ... BRIAN WHAT HE T"}
+{"id":8,"freq":1499.8,"start":0.337,"latest":7.889,"snr":-5,"state":"ended","text":"LET'S ... BRIAN WHAT HE T"}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build wsprd and jt9.
+# Build wsprd, jt9 and rjtty.
 #
 #   ./build.sh            build wsprd and jt9 for this machine, Linux on
 #                         x86-64 or arm64 (a Raspberry Pi too): build/wsprd,
@@ -30,6 +30,13 @@
 #                         wasm/build.sh): build/dist/jt9-wasm.tgz and
 #                         wsprd-wasm.tgz, checked against this jt9 and
 #                         wsprd (wasm/check.sh)
+#   ./build.sh --rjtty    rjtty alone (WSJT-X's JTTY receiver): build/dist-rjtty/rjtty-linux-<arch>,
+#                         checked against WSJT-X's rjtty's and receive
+#                         context's stored outputs (scripts/rjtty-check.sh);
+#                         with --windows also rjtty-windows-x86_64.exe
+#                         (checked the same under wine), with --wasm also
+#                         jtty-wasm.tgz (wasm/check-jtty.sh). Nothing of wsprd
+#                         or jt9 is built
 #   ./build.sh --version TAG
 #                         built as release TAG (wsprd --version, jt9 -v); otherwise
 #                         dev-<commit>
@@ -48,7 +55,12 @@
 #                         no build: add the wsprd and jt9 another machine built (a
 #                         copy of its build/dist, made with --version TAG) to
 #                         release TAG, and to "latest" while that is TAG: an
-#                         arm64 build from a Pi, for one
+#                         arm64 build from a Pi, for one (with its rjtty too)
+#   ./build.sh --add-rjtty TAG DIR
+#                         no build: add the rjtty files in DIR (a --rjtty
+#                         build's build/dist-rjtty, from a pushed commit) to
+#                         release TAG, and to "latest" while that is TAG, the
+#                         release's SHA256SUMS-rjtty and notes brought up to date
 #
 # The deep check needs WSJT-X's source at the decoder's commit (WSJTX, default
 # ~/repos/wsjtx, at 567ad29ce; scripts/wsprd-oracle.sh --build-only builds its
@@ -73,7 +85,9 @@ windows=false
 wasm=false
 check=false
 deep=false
+rjtty_only=false
 added=""
+added_rjtty=""
 tag=""
 version=""
 while [ $# -gt 0 ]; do
@@ -86,6 +100,13 @@ while [ $# -gt 0 ]; do
         --wasm) wasm=true ;;
         --check) check=true ;;
         --deep-check) deep=true ;;
+        --rjtty) rjtty_only=true ;;
+        --add-rjtty)
+            [ $# -gt 2 ] || { echo "--add-rjtty needs the release's tag and a directory" >&2; exit 2; }
+            tag=$2
+            added_rjtty=$3
+            shift 2
+            ;;
         --version)
             [ $# -gt 1 ] || { echo "--version needs the release's tag" >&2; exit 2; }
             version=$2
@@ -98,7 +119,7 @@ while [ $# -gt 0 ]; do
             shift 2
             ;;
         -h|--help)
-            sed -n '2,55p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,/^set -euo/p' "$root/$(basename "$0")" | sed '$d' | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *)
@@ -109,6 +130,10 @@ while [ $# -gt 0 ]; do
     shift
 done
 if $release; then windows=true; wasm=true; check=true; fi
+if $release && $rjtty_only; then
+    echo "--rjtty builds rjtty alone; --add-rjtty adds it to a release" >&2
+    exit 2
+fi
 if $release && [ -n "$version" ]; then
     echo "--version is for a plain build; a release is built as its tag" >&2
     exit 2
@@ -217,6 +242,132 @@ section_for() {
         "$fence" "$(cat "$dir/SHA256SUMS-$platform")" "$fence"
 }
 
+# --- rjtty ---------------------------------------------------------------------
+# Its files: rjtty-linux-<arch>, rjtty-windows-x86_64.exe and jtty-wasm.tgz,
+# their checksums together in SHA256SUMS-rjtty (each machine's build adds its
+# own lines to a release's), and rjtty-commit, the commit they were built from.
+rjtty_files() {  # rjtty_files DIR: those of its rjtty files it holds
+    local f
+    for f in "$1"/rjtty-linux-* "$1"/rjtty-windows-x86_64.exe "$1"/jtty-wasm.tgz; do [ -f "$f" ] && echo "$f"; done
+    return 0
+}
+rjtty_sums() {  # rjtty_sums DIR
+    local names=() f
+    for f in $(rjtty_files "$1"); do names+=("$(basename "$f")"); done
+    (cd "$1" && sha256sum -- "${names[@]}" > SHA256SUMS-rjtty)
+    local c; c=$(git rev-parse HEAD)
+    [ -z "$(git status --porcelain)" ] || c="$c-dirty"
+    echo "$c" > "$1/rjtty-commit"
+}
+
+# rjtty_check BIN [wine]: every case of WSJT-X's rjtty and its receive
+# context that tests/data/rjtty holds, printed as WSJT-X printed it.
+rjtty_check() {
+    local bin=$1 run=$1 out
+    out=$build/rjtty-check-$(basename "$bin")
+    if [ "${2:-}" = wine ]; then
+        run=$build/rjtty-wine.sh
+        WINEPREFIX="$build/wineprefix" WINEDEBUG=-all wineboot -i > /dev/null 2>&1 || true
+        cat > "$run" <<EOF
+#!/usr/bin/env bash
+t=\$(mktemp -d)
+WINEPREFIX="$build/wineprefix" WINEDEBUG=-all wine "$bin" "\$@" > "\$t/o" 2> "\$t/e"; s=\$?
+tr -d '\r' < "\$t/o"; tr -d '\r' < "\$t/e" >&2; rm -rf "\$t"; exit \$s
+EOF
+        chmod +x "$run"
+    fi
+    if ! RJTTY_CHECK_OUT=$out JOBS=$(nproc) "$root/scripts/rjtty-check.sh" "$run" > "$out.log" 2>&1; then
+        grep -v '^ok' "$out.log" >&2
+        echo "$(basename "$bin") differs from WSJT-X's rjtty ($out)" >&2
+        exit 1
+    fi
+    echo "$(basename "$bin"): $(tail -1 "$out.log" | sed 's/^rjtty-check: //; s/ match.*//') cases as WSJT-X's rjtty"
+}
+
+# The notes' rjtty section (at their end, after its marker): the commit, the
+# checksums.
+rjtty_section() {  # rjtty_section SUMS COMMIT
+    local fence='```'
+    printf '<!-- rjtty -->\n### rjtty (JTTY)\n\n%s\n\nBuilt from %s. Linux (Ubuntu 24.04, Debian 13 or newer) and Windows: nothing else to install, the same CPUs as `jt9`'"'"'s; `jtty-wasm.tgz`: a browser or Node 18 or later.\n\n%s\n%s\n%s' \
+        "WSJT-X 3.3.0-beta13's JTTY receiver (\`lib/jtty\`): \`rjtty\`, the same command line and output as WSJT-X's \`rjtty\`, byte for byte, and \`rjtty -0\`, its receive context on a stream of 12 kHz audio, each message update a JSON line, in half to three fifths of WSJT-X's CPU (x86-64). \`jtty-wasm.tgz\`: the receiver in WebAssembly for JavaScript, its updates as \`rjtty -0\`'s, with \`rjtty\`'s command line for Node." \
+        "$2" "$fence" "$(cat "$1")" "$fence"
+}
+
+# publish_rjtty TAG DIR: DIR's rjtty files to TAG, and to latest while it
+# holds TAG; their lines replace the same files' in the release's
+# SHA256SUMS-rjtty, and the notes' rjtty section is written again.
+publish_rjtty() {
+    local tag=$1 dir=$2 files t commit r body
+    files=$(rjtty_files "$dir")
+    [ -n "$files" ] || { echo "$dir holds no rjtty files" >&2; exit 1; }
+    (cd "$dir" && sha256sum --quiet -c SHA256SUMS-rjtty) || { echo "$dir: rjtty's checksums do not match" >&2; exit 1; }
+    commit=$(cat "$dir/rjtty-commit" 2>/dev/null || true)
+    case "$commit" in
+        ""|*-dirty) echo "$dir's rjtty was not built from a commit (${commit:-none}): commit, push and build again" >&2; exit 1 ;;
+    esac
+    git fetch --quiet origin
+    git branch -r --contains "$commit" 2>/dev/null | grep -q . ||
+        { echo "$dir's rjtty was built from $commit, not on GitHub: push it first" >&2; exit 1; }
+    t=$(mktemp -d)
+    gh release download "$tag" -p SHA256SUMS-rjtty -D "$t/old" > /dev/null 2>&1 || true
+    touch "$t/old/SHA256SUMS-rjtty" 2> /dev/null || { mkdir -p "$t/old"; touch "$t/old/SHA256SUMS-rjtty"; }
+    awk 'NR == FNR { mine[$2]; next } !($2 in mine)' "$dir/SHA256SUMS-rjtty" "$t/old/SHA256SUMS-rjtty" > "$t/kept"
+    sort -k2 "$t/kept" "$dir/SHA256SUMS-rjtty" > "$t/SHA256SUMS-rjtty"
+    for r in "$tag" latest; do
+        [ "$r" = latest ] && [ "$(latest_holds)" != "$tag" ] && continue
+        say "adding $(echo "$files" | xargs -n1 basename | tr '\n' ' ')to $r"
+        # shellcheck disable=SC2086
+        gh release upload "$r" $files "$t/SHA256SUMS-rjtty" --clobber
+        body=$(gh release view "$r" --json body -q .body)
+        body=${body%%<!-- rjtty -->*}
+        while [ "${body%$'\n'}" != "$body" ]; do body=${body%$'\n'}; done
+        gh release edit "$r" --notes "$body
+
+$(rjtty_section "$t/SHA256SUMS-rjtty" "$commit")"
+        echo "  $(gh release view "$r" --json url -q .url)"
+    done
+    rm -rf "$t"
+}
+
+# rjtty.exe alone, in the Windows build's image, under wine when it is there.
+rjtty_windows() {
+    local image=ubersdr-wsprd-win wbuild=$build/rjtty-windows other
+    command -v docker >/dev/null && docker info >/dev/null 2>&1 ||
+        { echo "--windows builds rjtty.exe in Docker: Docker is not usable here" >&2; exit 1; }
+    say "building rjtty.exe (mingw-w64)"
+    docker build -q -t "$image" -f docker/windows.Dockerfile docker >/dev/null
+    mkdir -p "$wbuild"
+    docker run --rm -u "$(id -u):$(id -g)" -v "$root:$root:ro" -v "$wbuild:/b" "$image" sh -c "
+        cmake -S '$root' -B /b -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=/win/toolchain.cmake &&
+        cmake --build /b --target rjtty"
+    file "$wbuild/rjtty.exe" | grep -q 'PE32+ executable.*x86-64' || { echo "rjtty.exe was not built" >&2; exit 1; }
+    other=$(docker run --rm -v "$wbuild:/b" "$image" x86_64-w64-mingw32-objdump -p /b/rjtty.exe |
+        awk '/DLL Name:/ {print $3}' |
+        grep -viE '^(kernel32|advapi32|bcrypt|crypt32|ws2_32|msvcrt|user32|shell32|ole32)\.dll$' || true)
+    [ -z "$other" ] || { echo "rjtty.exe needs DLLs Windows does not have: $other" >&2; exit 1; }
+    docker run --rm -u "$(id -u):$(id -g)" -v "$wbuild:/b" "$image" \
+        x86_64-w64-mingw32-strip -o /b/rjtty-windows-x86_64.exe /b/rjtty.exe
+    if command -v wine >/dev/null; then
+        say "checking rjtty.exe under wine"
+        rjtty_check "$wbuild/rjtty-windows-x86_64.exe" wine
+    else
+        echo "wine is not installed: rjtty.exe is built but not checked"
+    fi
+    cp "$wbuild/rjtty-windows-x86_64.exe" "$1/"
+}
+
+# jtty-wasm.tgz: wasm/build.sh, then rjtty.cjs and the API checked
+# against WSJT-X's stored outputs.
+rjtty_wasm() {
+    say "building the JTTY receiver for WebAssembly"
+    "$root/wasm/build.sh" --version "$version" --pack
+    if [ "${WASM_SKIP_CHECK:-0}" != 1 ]; then
+        say "checking jtty-wasm against WSJT-X's rjtty and receive context"
+        "$root/wasm/check-jtty.sh" "$build/rjtty-check-wasm"
+    fi
+    cp "$root"/wasm/dist/jtty/ubersdr-jtty-wasm-*.tgz "$1/jtty-wasm.tgz"
+}
+
 # "latest": the newest release's files under one tag that does not change.
 # Its title names the release it holds.
 latest_holds() {
@@ -232,6 +383,13 @@ make_latest() {
     gh release create latest "$@" --verify-tag --title "latest ($tag)" --notes "$notes" --latest
     echo "  $(gh release view latest --json url -q .url)"
 }
+
+if [ -n "$added_rjtty" ]; then
+    gh auth status >/dev/null 2>&1 || { echo "gh is not logged in: run gh auth login" >&2; exit 1; }
+    gh release view "$tag" >/dev/null 2>&1 || { echo "there is no release $tag" >&2; exit 1; }
+    publish_rjtty "$tag" "$added_rjtty"
+    exit 0
+fi
 
 if [ -n "$added" ]; then
     gh auth status >/dev/null 2>&1 || { echo "gh is not logged in: run gh auth login" >&2; exit 1; }
@@ -264,6 +422,7 @@ $(section_for "$added" "linux-$arch")"
         gh release edit latest --notes "$(gh release view "$tag" --json body -q .body)"
         echo "  and latest"
     fi
+    [ -n "$(rjtty_files "$added")" ] && publish_rjtty "$tag" "$added"
     exit 0
 fi
 
@@ -311,6 +470,47 @@ if $release; then
 fi
 [ -n "$version" ] || version="dev-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 
+if $rjtty_only; then
+    say "building rjtty (Release)"
+    dist=$build/dist-rjtty
+    rm -rf "$build/rjtty" "$dist"
+    mkdir -p "$dist"
+    # In Ubuntu 24.04 (docker/linux.Dockerfile) when Docker is usable, so it
+    # runs on systems as old as that (RJTTY_NATIVE=1: on this machine as it is).
+    if [ "${RJTTY_NATIVE:-0}" != 1 ] && command -v docker >/dev/null && docker info >/dev/null 2>&1; then
+        docker build -q -t ubersdr-wsprd-linux -f docker/linux.Dockerfile docker >/dev/null
+        docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$root:$root" -w "$root" ubersdr-wsprd-linux sh -c "
+            cmake -S '$root' -B '$build/rjtty' -DCMAKE_BUILD_TYPE=Release >/dev/null &&
+            cmake --build '$build/rjtty' --target rjtty -j $(nproc)"
+        echo "Ubuntu 24.04 (in Docker, on $(. /etc/os-release && echo "$PRETTY_NAME"))" > "$dist/built-on"
+    else
+        cmake -S "$root" -B "$build/rjtty" -DCMAKE_BUILD_TYPE=Release >/dev/null
+        cmake --build "$build/rjtty" --target rjtty -j "$(nproc)"
+        (. /etc/os-release && echo "$PRETTY_NAME") > "$dist/built-on"
+    fi
+    glibc=$(objdump -T "$build/rjtty/rjtty" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -1)
+    echo "rjtty needs glibc $glibc or newer"
+    if [ "$(printf '%s\n' "$glibc" 2.39 | sort -V | tail -1)" != 2.39 ] && [ "${RJTTY_NATIVE:-0}" != 1 ]; then
+        echo "rjtty needs glibc $glibc, newer than Ubuntu 24.04's 2.39: build it with Docker usable" >&2
+        exit 1
+    fi
+    if ldd "$build/rjtty/rjtty" | grep -q libfftw3; then
+        echo "rjtty needs FFTW's shared library: FFTW's static one (libfftw3f.a, in libfftw3-dev) was not found" >&2
+        exit 1
+    fi
+    arch=$(uname -m)
+    cp "$build/rjtty/rjtty" "$dist/rjtty-linux-$arch"
+    strip "$dist/rjtty-linux-$arch"
+    say "checking rjtty against WSJT-X's rjtty's stored outputs"
+    rjtty_check "$dist/rjtty-linux-$arch"
+    $windows && rjtty_windows "$dist"
+    $wasm && rjtty_wasm "$dist"
+    rjtty_sums "$dist"
+    echo
+    echo "built: $(rjtty_files "$dist" | tr '\n' ' ')(from $(cat "$dist/rjtty-commit"))"
+    exit 0
+fi
+
 # --- build (Linux, this machine) ---------------------------------------------
 say "building wsprd and jt9 $version (Release)"
 rm -rf "$build"
@@ -320,7 +520,7 @@ cmake --build "$build" -j "$(nproc)"
 "$build/jt9" -v | grep -qF "jt9 $version " || { echo "jt9 was not built as $version" >&2; exit 1; }
 # FFTW is linked in (CMakeLists.txt, libfftw3-dev's libfftw3f.a): a binary
 # that would need it installed is not one to hand out.
-for p in wsprd jt9; do
+for p in wsprd jt9 rjtty; do
     if ldd "$build/$p" | grep -q libfftw3; then
         echo "$p needs FFTW's shared library: FFTW's static one (libfftw3f.a, in libfftw3-dev) was not found" >&2
         exit 1
@@ -330,7 +530,7 @@ done
 arch=$(uname -m)
 dist=$build/dist
 mkdir -p "$dist"
-for p in wsprd jt9; do
+for p in wsprd jt9 rjtty; do
     cp "$build/$p" "$dist/$p-linux-$arch"
     strip "$dist/$p-linux-$arch"
 done
@@ -339,6 +539,7 @@ cp "$root/models/ft8nn-jt9.onnx" "$dist/"
 (cd "$dist" && sha256sum -- "wsprd-linux-$arch" "jt9-linux-$arch" "onnxruntime-linux-$arch.tgz" ft8nn-jt9.onnx > "SHA256SUMS-linux-$arch")
 (. /etc/os-release && echo "$PRETTY_NAME") > "$dist/built-on"
 echo "$version" > "$dist/version"
+rjtty_sums "$dist"
 echo "built: $dist/wsprd-linux-$arch, $dist/jt9-linux-$arch, $dist/onnxruntime-linux-$arch.tgz ($version)"
 
 # --- Windows (Docker, mingw-w64) -----------------------------------------------
@@ -358,7 +559,7 @@ windows_build() {
         cmake -S '$root' -B /b -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=/win/toolchain.cmake \
               -DWSPRD_VERSION='$version' &&
         cmake --build /b"
-    for p in wsprd jt9; do
+    for p in wsprd jt9 rjtty; do
         file "$wbuild/$p.exe" | grep -q 'PE32+ executable.*x86-64' || { echo "$p.exe was not built" >&2; exit 1; }
         # One file: any DLL but Windows' own would have to be shipped beside it.
         other=$(docker run --rm --name "$win_name" -v "$wbuild:/b" "$image" x86_64-w64-mingw32-objdump -p "/b/$p.exe" |
@@ -394,10 +595,12 @@ windows_build() {
         rm -rf "$build/ort-windows"; mkdir -p "$build/ort-windows"
         unzip -q "$dist/onnxruntime-windows-x86_64.zip" '*.dll' -d "$build/ort-windows"
         nn_check "$wbuild/jt9-windows-x86_64.exe" "$build/ort-windows" "$build/nn-check-wine" wine
+        say "checking rjtty.exe under wine"
+        rjtty_check "$wbuild/rjtty-windows-x86_64.exe" wine
     else
         echo "wine is not installed: wsprd.exe and jt9.exe are built but not checked"
     fi
-    cp "$wbuild/wsprd-windows-x86_64.exe" "$wbuild/jt9-windows-x86_64.exe" "$dist/"
+    cp "$wbuild/wsprd-windows-x86_64.exe" "$wbuild/jt9-windows-x86_64.exe" "$wbuild/rjtty-windows-x86_64.exe" "$dist/"
     [ -f "$dist/onnxruntime-windows-x86_64.zip" ] || ort_pack windows-x86_64 "$dist"
     (cd "$dist" && sha256sum -- wsprd-windows-x86_64.exe jt9-windows-x86_64.exe onnxruntime-windows-x86_64.zip ft8nn-jt9.onnx > SHA256SUMS-windows-x86_64)
     compiler=$(docker run --rm --name "$win_name" "$image" x86_64-w64-mingw32-g++ -dumpfullversion)
@@ -443,6 +646,11 @@ if $check && [ "${WSPRD_SKIP_COMPARE:-0}" != 1 ] && [ "${JT9_SKIP_COMPARE:-0}" !
     "$root/scripts/ft-fast-subtract-check.sh" "$build/jt9" "$build/ft-fast-subtract"
 fi
 
+if $check; then
+    say "checking rjtty against WSJT-X's rjtty's stored outputs"
+    rjtty_check "$dist/rjtty-linux-$arch"
+fi
+
 # --- the deep check: WSJT-X's own wsprd, every option and recording -----------
 if $deep && [ "${WSPRD_SKIP_COMPARE:-0}" != 1 ]; then
     say "comparing with WSJT-X's wsprd"
@@ -470,6 +678,11 @@ if $wasm; then
     fi
     cp "$root"/wasm/dist/jt9/ubersdr-jt9-wasm-*.tgz "$dist/jt9-wasm.tgz"
     cp "$root"/wasm/dist/wsprd/ubersdr-wsprd-wasm-*.tgz "$dist/wsprd-wasm.tgz"
+    if [ "${WASM_SKIP_CHECK:-0}" != 1 ]; then
+        say "checking jtty-wasm against WSJT-X's rjtty and receive context"
+        "$root/wasm/check-jtty.sh" "$build/rjtty-check-wasm"
+    fi
+    cp "$root"/wasm/dist/jtty/ubersdr-jtty-wasm-*.tgz "$dist/jtty-wasm.tgz"
     (cd "$dist" && sha256sum -- jt9-wasm.tgz wsprd-wasm.tgz > SHA256SUMS-wasm)
     echo "Emscripten $(emcc -dumpversion)" > "$dist/built-on-wasm"
     echo "built: $dist/jt9-wasm.tgz, $dist/wsprd-wasm.tgz"
@@ -507,6 +720,12 @@ $(section_for "$dist" "$platform")"
     assets+=($(dist_assets "$dist" "$platform"))
 done
 assets+=("$dist/ft8nn-jt9.onnx")
+rjtty_sums "$dist"
+# shellcheck disable=SC2207
+assets+=($(rjtty_files "$dist") "$dist/SHA256SUMS-rjtty")
+notes="$notes
+
+$(rjtty_section "$dist/SHA256SUMS-rjtty" "$commit")"
 gh release create "$tag" "${assets[@]}" --target "$commit" --title "$tag" --notes "$notes" --latest=false
 echo "  $(gh release view "$tag" --json url -q .url)"
 make_latest "$tag" "$commit" "$notes" "${assets[@]}"

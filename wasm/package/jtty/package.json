@@ -1,0 +1,32 @@
+{
+  "name": "ubersdr-jtty-wasm",
+  "version": "0.0.0",
+  "description": "WSJT-X's JTTY receiver (rjtty) in WebAssembly, for browsers, workers and Node",
+  "type": "module",
+  "main": "jtty.mjs",
+  "types": "jtty.d.ts",
+  "exports": {
+    ".": {
+      "types": "./jtty.d.ts",
+      "default": "./jtty.mjs"
+    },
+    "./jtty.wasm": "./jtty.wasm"
+  },
+  "bin": {
+    "rjtty-wasm": "rjtty.cjs"
+  },
+  "files": [
+    "jtty.mjs",
+    "jtty.wasm",
+    "jtty.d.ts",
+    "rjtty.cjs",
+    "rjtty.wasm",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": ["jtty", "rjtty", "wsjt-x", "ham-radio", "wasm"],
+  "license": "GPL-3.0-or-later",
+  "engines": {
+    "node": ">=18"
+  }
+}

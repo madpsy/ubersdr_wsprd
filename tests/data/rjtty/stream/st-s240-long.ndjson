@@ -1,0 +1,19 @@
+{"id":1,"freq":1498.0,"start":0.101,"latest":0.101,"snr":-11,"state":"growing","text":"K1ABC"}
+{"id":1,"freq":1499.5,"start":0.101,"latest":1.278,"snr":-11,"state":"growing","text":"K1ABC 599 MA"}
+{"id":1,"freq":1502.5,"start":0.101,"latest":3.639,"snr":-11,"state":"growing","text":"K1ABC 599 MA ... UICK"}
+{"id":1,"freq":1502.5,"start":0.101,"latest":4.819,"snr":-11,"state":"growing","text":"K1ABC 599 MA ... UICK BROWN"}
+{"id":1,"freq":1499.0,"start":0.101,"latest":6.000,"snr":-11,"state":"growing","text":"K1ABC 599 MA ... UICK BROWN FOX"}
+{"id":1,"freq":1499.2,"start":0.101,"latest":7.181,"snr":-11,"state":"growing","text":"K1ABC 599 MA ... UICK BROWN FOX JUMPS"}
+{"id":1,"freq":1499.2,"start":0.101,"latest":7.181,"snr":-11,"state":"expired","text":"K1ABC 599 MA ... UICK BROWN FOX JUMPS"}
+{"id":2,"freq":1501.5,"start":11.901,"latest":11.901,"snr":-5,"state":"growing","text":"DOG 0"}
+{"id":2,"freq":1500.2,"start":11.901,"latest":13.079,"snr":-5,"state":"growing","text":"DOG 012345"}
+{"id":2,"freq":1502.5,"start":11.901,"latest":14.261,"snr":-5,"state":"complete","text":"DOG 0123456789"}
+{"id":3,"freq":1500.1,"start":0.101,"latest":0.101,"snr":-11,"state":"growing","text":"K1ABC"}
+{"id":3,"freq":1501.5,"start":0.101,"latest":2.462,"snr":-11,"state":"growing","text":"K1ABC ... THE Q"}
+{"id":3,"freq":1500.1,"start":0.101,"latest":3.642,"snr":-11,"state":"growing","text":"K1ABC ... THE QUICK"}
+{"id":3,"freq":1498.0,"start":0.101,"latest":6.001,"snr":-11,"state":"growing","text":"K1ABC ... THE QUICK ...  FOX"}
+{"id":3,"freq":1500.2,"start":0.101,"latest":9.542,"snr":-11,"state":"growing","text":"K1ABC ... THE QUICK ...  FOX ...  THE"}
+{"id":3,"freq":1499.8,"start":0.101,"latest":10.720,"snr":-11,"state":"growing","text":"K1ABC ... THE QUICK ...  FOX ...  THE LAZY"}
+{"id":3,"freq":1498.0,"start":0.101,"latest":11.901,"snr":-11,"state":"growing","text":"K1ABC ... THE QUICK ...  FOX ...  THE LAZY DOG 0"}
+{"id":3,"freq":1499.2,"start":0.101,"latest":13.079,"snr":-11,"state":"growing","text":"K1ABC ... THE QUICK ...  FOX ...  THE LAZY DOG 012345"}
+{"id":3,"freq":1499.2,"start":0.101,"latest":13.079,"snr":-11,"state":"ended","text":"K1ABC ... THE QUICK ...  FOX ...  THE LAZY DOG 012345"}

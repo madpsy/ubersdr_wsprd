@@ -1,0 +1,5 @@
+WSJT-X 3.3.0-beta13 (github.com/WSJTX/wsjtx v3.3.0-beta13, wsjtx-3.3.0-beta13-src.tar.gz md5 210a9590029551d847d2dbdcdc1f9254)
+built by its own CMake: -DWSJTX_QT_MAJOR=5 -DCMAKE_BUILD_TYPE=Release (docs, man pages, tests and QMAP off)
+image: Ubuntu 24.04.5 LTS, GNU Fortran (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0, FFTW 3.3.10-1ubuntu3
+Release rjtty Fortran flags:  -Werror=trampolines -Wa,--noexecstack -O3 -DNDEBUG -O3 -funroll-loops -fno-f2c -ffpe-summary=invalid,zero,overflow,underflow -Wall -Wno-conversion -Wno-c-binding-type -fno-second-underscore -fvisibility=hidden
+scalar build: CMAKE_{Fortran,C,CXX}_FLAGS_RELEASE="-O2 -ffp-contract=off -fno-tree-vectorize"
