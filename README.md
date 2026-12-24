@@ -989,7 +989,10 @@ cd ubersdr_wsprd
 
 That builds for the machine it runs on, x86-64 or arm64 (a Pi builds its own
 in a few minutes): `build/wsprd`, `build/jt9` and `build/rjtty`, and stripped, in
-`build/dist`. `./build.sh --rjtty` builds `rjtty` alone. Or by hand:
+`build/dist`. `./build.sh --rjtty` builds `rjtty` alone. Where Docker is
+usable it builds in Ubuntu 24.04 (`docker/linux.Dockerfile`), so the programs
+also run on systems older than yours; `BUILD_NATIVE=1 ./build.sh` builds on
+yours as it is. Or by hand:
 
 ```
 cmake -B build -DCMAKE_BUILD_TYPE=Release

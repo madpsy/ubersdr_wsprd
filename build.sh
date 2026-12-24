@@ -70,10 +70,15 @@
 # wsprd's out, JT9_SKIP_COMPARE=1 jt9's. Publishing needs the GitHub CLI logged
 # in (gh auth login), a clean working tree and HEAD pushed, so what is
 # released is a commit on GitHub; Windows needs Docker; WebAssembly Emscripten
-# (emsdk: EMSDK, default ~/emsdk) and Node.
+# (emsdk: EMSDK, default ~/emsdk; or Docker, in emsdk's image: EMSDK_IMAGE) and
+# Node.
 #
-# Debian or Ubuntu: cmake, g++, pkg-config and libfftw3-dev (and gfortran and
-# Docker for the deep check).
+# The Linux programs are built in Ubuntu 24.04 (docker/linux.Dockerfile) when
+# Docker is usable, whatever this machine runs: a program needs at least the
+# glibc it was linked against, and 24.04's (2.39) is the newest a release may
+# ask for. BUILD_NATIVE=1, or no Docker: on this machine as it is, which needs
+# (Debian or Ubuntu) cmake, g++, pkg-config and libfftw3-dev. The deep check
+# needs gfortran and Docker.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -140,6 +145,38 @@ if $release && [ -n "$version" ]; then
 fi
 
 say() { printf '\n== %s\n' "$*"; }
+
+# Emscripten's image, where it is not installed (wasm/build.sh).
+export EMSDK_IMAGE=${EMSDK_IMAGE:-emscripten/emsdk:6.0.13}
+
+# The Linux build: in Ubuntu 24.04 (docker/linux.Dockerfile) when Docker is
+# usable, at the same path, as this user; else on this machine.
+max_glibc=2.39
+native=${BUILD_NATIVE:-${RJTTY_NATIVE:-0}}
+in_docker=false
+if [ "$native" != 1 ] && command -v docker >/dev/null && docker info >/dev/null 2>&1; then in_docker=true; fi
+linux_build() {  # linux_build DIR TARGET [CMAKE OPTION...]: TARGET (all for every one) in DIR
+    local dir=$1 target=$2 run=(); shift 2
+    if $in_docker; then
+        docker build -q -t ubersdr-wsprd-linux -f "$root/docker/linux.Dockerfile" "$root/docker" >/dev/null
+        run=(docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$root:$root" -w "$root" ubersdr-wsprd-linux)
+    fi
+    "${run[@]}" cmake -S "$root" -B "$dir" -DCMAKE_BUILD_TYPE=Release "$@"
+    "${run[@]}" cmake --build "$dir" --target "$target" -j "$(nproc)"
+}
+linux_built_on() {
+    local here; here=$(. /etc/os-release && echo "$PRETTY_NAME")
+    if $in_docker; then echo "Ubuntu 24.04 (in Docker, on $here)"; else echo "$here"; fi
+}
+glibc_check() {  # glibc_check PROGRAM: refused when it needs a newer glibc than a release may
+    local needs
+    needs=$(objdump -T "$1" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -1)
+    echo "$(basename "$1") needs glibc $needs or newer"
+    if [ "$(printf '%s\n' "$needs" "$max_glibc" | sort -V | tail -1)" != "$max_glibc" ]; then
+        echo "$(basename "$1") needs glibc $needs, newer than Ubuntu 24.04's $max_glibc: build it with Docker usable" >&2
+        return 1
+    fi
+}
 
 # A dist directory's files for one platform (linux-x86_64, linux-aarch64,
 # windows-x86_64). The model, ft8nn-jt9.onnx, is in every platform's
@@ -435,8 +472,10 @@ if $release; then
         # shellcheck disable=SC1091
         [ -f "${EMSDK:-$HOME/emsdk}/emsdk_env.sh" ] && source "${EMSDK:-$HOME/emsdk}/emsdk_env.sh" >/dev/null 2>&1
     fi
-    command -v emcc >/dev/null && command -v node >/dev/null && command -v npm >/dev/null ||
-        { echo "a release carries jt9-wasm.tgz and wsprd-wasm.tgz: Emscripten (emsdk), Node and npm are needed" >&2; exit 1; }
+    # (Without Emscripten, wasm/build.sh builds in its image: Docker is here.)
+    command -v node >/dev/null ||
+        { echo "a release carries jt9-wasm.tgz and wsprd-wasm.tgz, checked in Node: Node is needed" >&2; exit 1; }
+    [ "$native" != 1 ] || { echo "a release is built in Ubuntu 24.04 (Docker), not with BUILD_NATIVE=1" >&2; exit 1; }
     if [ -n "$(git status --porcelain)" ]; then
         echo "the working tree has changes; commit or stash them first:" >&2
         git status --short >&2
@@ -475,25 +514,9 @@ if $rjtty_only; then
     dist=$build/dist-rjtty
     rm -rf "$build/rjtty" "$dist"
     mkdir -p "$dist"
-    # In Ubuntu 24.04 (docker/linux.Dockerfile) when Docker is usable, so it
-    # runs on systems as old as that (RJTTY_NATIVE=1: on this machine as it is).
-    if [ "${RJTTY_NATIVE:-0}" != 1 ] && command -v docker >/dev/null && docker info >/dev/null 2>&1; then
-        docker build -q -t ubersdr-wsprd-linux -f docker/linux.Dockerfile docker >/dev/null
-        docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$root:$root" -w "$root" ubersdr-wsprd-linux sh -c "
-            cmake -S '$root' -B '$build/rjtty' -DCMAKE_BUILD_TYPE=Release >/dev/null &&
-            cmake --build '$build/rjtty' --target rjtty -j $(nproc)"
-        echo "Ubuntu 24.04 (in Docker, on $(. /etc/os-release && echo "$PRETTY_NAME"))" > "$dist/built-on"
-    else
-        cmake -S "$root" -B "$build/rjtty" -DCMAKE_BUILD_TYPE=Release >/dev/null
-        cmake --build "$build/rjtty" --target rjtty -j "$(nproc)"
-        (. /etc/os-release && echo "$PRETTY_NAME") > "$dist/built-on"
-    fi
-    glibc=$(objdump -T "$build/rjtty/rjtty" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -1)
-    echo "rjtty needs glibc $glibc or newer"
-    if [ "$(printf '%s\n' "$glibc" 2.39 | sort -V | tail -1)" != 2.39 ] && [ "${RJTTY_NATIVE:-0}" != 1 ]; then
-        echo "rjtty needs glibc $glibc, newer than Ubuntu 24.04's 2.39: build it with Docker usable" >&2
-        exit 1
-    fi
+    linux_build "$build/rjtty" rjtty
+    linux_built_on > "$dist/built-on"
+    glibc_check "$build/rjtty/rjtty" || [ "$native" = 1 ] || exit 1
     if ldd "$build/rjtty/rjtty" | grep -q libfftw3; then
         echo "rjtty needs FFTW's shared library: FFTW's static one (libfftw3f.a, in libfftw3-dev) was not found" >&2
         exit 1
@@ -514,8 +537,7 @@ fi
 # --- build (Linux, this machine) ---------------------------------------------
 say "building wsprd and jt9 $version (Release)"
 rm -rf "$build"
-cmake -S "$root" -B "$build" -DCMAKE_BUILD_TYPE=Release -DWSPRD_VERSION="$version"
-cmake --build "$build" -j "$(nproc)"
+linux_build "$build" all -DWSPRD_VERSION="$version"
 "$build/wsprd" --version | grep -qF "wsprd $version " || { echo "wsprd was not built as $version" >&2; exit 1; }
 "$build/jt9" -v | grep -qF "jt9 $version " || { echo "jt9 was not built as $version" >&2; exit 1; }
 # FFTW is linked in (CMakeLists.txt, libfftw3-dev's libfftw3f.a): a binary
@@ -525,6 +547,8 @@ for p in wsprd jt9 rjtty; do
         echo "$p needs FFTW's shared library: FFTW's static one (libfftw3f.a, in libfftw3-dev) was not found" >&2
         exit 1
     fi
+    # A build for this machine alone (no --version) may need its own glibc.
+    glibc_check "$build/$p" || [ "$native" = 1 ] || [[ $version == dev-* ]] || exit 1
 done
 
 arch=$(uname -m)
@@ -537,7 +561,7 @@ done
 ort_pack "linux-$arch" "$dist"
 cp "$root/models/ft8nn-jt9.onnx" "$dist/"
 (cd "$dist" && sha256sum -- "wsprd-linux-$arch" "jt9-linux-$arch" "onnxruntime-linux-$arch.tgz" ft8nn-jt9.onnx > "SHA256SUMS-linux-$arch")
-(. /etc/os-release && echo "$PRETTY_NAME") > "$dist/built-on"
+linux_built_on > "$dist/built-on"
 echo "$version" > "$dist/version"
 rjtty_sums "$dist"
 echo "built: $dist/wsprd-linux-$arch, $dist/jt9-linux-$arch, $dist/onnxruntime-linux-$arch.tgz ($version)"
@@ -684,7 +708,8 @@ if $wasm; then
     fi
     cp "$root"/wasm/dist/jtty/ubersdr-jtty-wasm-*.tgz "$dist/jtty-wasm.tgz"
     (cd "$dist" && sha256sum -- jt9-wasm.tgz wsprd-wasm.tgz > SHA256SUMS-wasm)
-    echo "Emscripten $(emcc -dumpversion)" > "$dist/built-on-wasm"
+    if command -v emcc >/dev/null; then em=$(emcc -dumpversion); else em=$(docker run --rm "$EMSDK_IMAGE" emcc -dumpversion); fi
+    echo "Emscripten $em" > "$dist/built-on-wasm"
     echo "built: $dist/jt9-wasm.tgz, $dist/wsprd-wasm.tgz"
 fi
 
