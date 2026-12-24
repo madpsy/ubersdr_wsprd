@@ -152,7 +152,10 @@ int run_files(const FileMode& fm, const std::vector<std::string>& files, const s
     temp_dir = at(cwd, temp_dir);
     Decoder dec;
     bool first = true;
-    std::vector<int16_t> id2(static_cast<size_t>(NTMAX) * 12000);
+    // Sized per file to the period it decodes (npts), as id2f is, not
+    // NTMAX*12000: the decode reads only npts samples, and a 30-minute
+    // vector (43 MB, zero-filled twice) made every 2-minute jt9 a 65 MB process.
+    std::vector<int16_t> id2;
     std::vector<float> id2f;  // a float .wav's samples (at id2's scale)
     for (const std::string& infile : files) {
         Wav wav;
@@ -172,7 +175,7 @@ int run_files(const FileMode& fm, const std::vector<std::string>& files, const s
         // ntrperiod*12000 samples, and zeroing NTMAX's 86 MB costs more
         // than the decode of a quiet period.)
         if (wav.is_float) id2f.assign(static_cast<size_t>(npts), 0.0f);
-        else std::fill(id2.begin(), id2.end(), 0);
+        else id2.assign(static_cast<size_t>(npts), 0);
         const long nblocks = npts / kstep;
         for (long iblk = 1; iblk <= nblocks; ++iblk) {
             const long k0 = (iblk - 1) * kstep;
