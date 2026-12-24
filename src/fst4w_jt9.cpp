@@ -21,8 +21,6 @@ namespace fst4w {
 
 namespace {
 
-constexpr int NTMAX = 30 * 60;  // jt9's id2: NTMAX*12000 samples
-
 std::string join(const std::string& dir, const std::string& name) {
     if (dir.empty() || dir == ".") return name;
     return dir.back() == '/' ? dir + name : dir + "/" + name;
@@ -152,9 +150,8 @@ int run_files(const FileMode& fm, const std::vector<std::string>& files, const s
     temp_dir = at(cwd, temp_dir);
     Decoder dec;
     bool first = true;
-    // Sized per file to the period it decodes (npts), as id2f is, not
-    // NTMAX*12000: the decode reads only npts samples, and a 30-minute
-    // vector (43 MB, zero-filled twice) made every 2-minute jt9 a 65 MB process.
+    // The period's samples, npts of them (jt9's id2 always holds 30 minutes,
+    // 43 MB): the decode reads no more.
     std::vector<int16_t> id2;
     std::vector<float> id2f;  // a float .wav's samples (at id2's scale)
     for (const std::string& infile : files) {
@@ -171,9 +168,6 @@ int run_files(const FileMode& fm, const std::vector<std::string>& files, const s
         const int nutc = jt9_nutc(infile);
         const long npts = static_cast<long>(trperiod * 12000.0);
         const long kstep = 6912 / 2;
-        // (A float period needs only its own npts: the decode reads
-        // ntrperiod*12000 samples, and zeroing NTMAX's 86 MB costs more
-        // than the decode of a quiet period.)
         if (wav.is_float) id2f.assign(static_cast<size_t>(npts), 0.0f);
         else id2.assign(static_cast<size_t>(npts), 0);
         const long nblocks = npts / kstep;
@@ -192,10 +186,11 @@ int run_files(const FileMode& fm, const std::vector<std::string>& files, const s
             }
         }
 
-        // multimode_decoder_core: no decode when the first 15 s are quiet.
+        // multimode_decoder_core: no decode when the first 15 s are quiet
+        // (of a -p under 15, all there is: jt9's id2 is zero after it).
         int ndecoded = 0;
         float sum = 0.0f;
-        for (int i = 0; i < 180000; ++i) {
+        for (int i = 0; i < 180000 && i < npts; ++i) {
             const float x = wav.is_float ? id2f[static_cast<size_t>(i)] : static_cast<float>(id2[static_cast<size_t>(i)]);
             sum = sum + x * x;
         }
