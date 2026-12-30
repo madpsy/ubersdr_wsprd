@@ -119,13 +119,15 @@ int run(const Options& o, const std::string& cwd, std::ostream& out, std::ostrea
             continue;
         }
         dd->ipc[1] = 0;
-        if (shm.size() < sizeof(dec_data_t)) {
+        if (static_cast<size_t>(shm.size()) < sizeof(dec_data_t) + (o.band ? sizeof(int32_t) : 0)) {
             shm.unlock();
             shm.detach();
             err << " jt9a: Incompatible shared-memory layout.\n";
             return 2;
         }
         const Params q = dd->params;  // a copy: the caller carries on writing to it
+        int32_t band = 0;
+        if (o.band) std::memcpy(&band, reinterpret_cast<const char*>(dd) + sizeof(dec_data_t), sizeof band);
         if (!shm.unlock()) std::abort();
         // jt9a reads shared_data%id2 as it decodes, unlocked: copied here.
         std::memcpy(id2.data(), dd->d2, NPTS * sizeof(int16_t));
@@ -144,6 +146,7 @@ int run(const Options& o, const std::string& cwd, std::ostream& out, std::ostrea
                 if (!ft8dec) ft8dec = std::make_unique<ft8::Decoder>();
                 if (q.ndiskdat && !q.nagain) {
                     // The early passes at nzhsym 41 and 47, then 50.
+                    if (o.band) ft8dec->set_band(band, q.nutc);
                     text = ft8dec->period(id2.data(), NPTS, q.nutc, p).out;
                 } else {
                     // One call at the caller's nzhsym (WSJT-X's live
