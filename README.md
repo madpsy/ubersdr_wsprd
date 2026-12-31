@@ -637,9 +637,12 @@ one band: with several bands in turn, a7 tries one band's calls on another.
 With this option the caller puts the band (any `int32`, the same one each time)
 after the layout, in memory of `sizeof(dec_data_t) + 4` bytes or more, and the
 period's start as HHMMSS in `nutc`; a7 then keeps a table for each band, and
-drops one that is not from exactly 30 s before. All the other decodes are the
-same. The seconds matter: a7 tells odd periods from even by them. Without the
-option nothing changes.
+drops one that is not from exactly 30 s before. The seconds matter: a7 tells
+odd periods from even by them. The band is read only from requests for a whole
+period: `ndiskdat` set and `nagain` not. Any other (a live decode at `nzhsym`, a
+decode again) uses the table of the band decoded last, so a caller with several
+bands sends whole periods. The callsigns behind `<...>` are remembered for all
+the bands together. Without the option nothing changes.
 
 FT8 (`nmode` 8), FT4 (5) and FT2 (52) only. A request for another mode,
 or for FT8's multithreaded decoder (`lmultift8`), its Fox or SuperFox mode or
@@ -1000,7 +1003,9 @@ cd ubersdr_wsprd
 
 That builds for the machine it runs on, x86-64 or arm64 (a Pi builds its own
 in a few minutes): `build/wsprd`, `build/jt9` and `build/rjtty`, and stripped, in
-`build/dist`. `./build.sh --rjtty` builds `rjtty` alone. Where Docker is
+`build/dist`. `./build.sh --rjtty` builds `rjtty` alone, and
+`--only wsprd`, `--only jt9` or `--only rjtty` with any build that program
+alone. Where Docker is
 usable it builds in Ubuntu 24.04 (`docker/linux.Dockerfile`), so the programs
 also run on systems older than yours; `BUILD_NATIVE=1 ./build.sh` builds on
 yours as it is. Or by hand:

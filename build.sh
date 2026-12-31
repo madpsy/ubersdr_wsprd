@@ -37,6 +37,9 @@
 #                         (checked the same under wine), with --wasm also
 #                         jtty-wasm.tgz (wasm/check-jtty.sh). Nothing of wsprd
 #                         or jt9 is built
+#   ./build.sh --only jt9 (or wsprd, or rjtty)
+#                         with any of the above but --rjtty and --deep-check: that program
+#                         alone built, checked and put in build/dist
 #   ./build.sh --version TAG
 #                         built as release TAG (wsprd --version, jt9 -v); otherwise
 #                         dev-<commit>
@@ -51,6 +54,14 @@
 #                         newest's files always at
 #                         .../releases/download/latest/<file>. Earlier
 #                         releases are kept.
+#   ./build.sh --release [TAG] --only jt9 (or wsprd, or rjtty)
+#                         a release with that program alone new: only it is
+#                         built and checked, and the other programs' files are
+#                         those of the release "latest" holds, byte for byte;
+#                         the notes say which release and commit each is of. Its
+#                         arm64 file joins as ever, by --add-built, from a
+#                         build made with --only and --version TAG (until then
+#                         the release has none for it, never the old one)
 #   ./build.sh --add-built TAG DIR
 #                         no build: add the wsprd and jt9 another machine built (a
 #                         copy of its build/dist, made with --version TAG) to
@@ -91,6 +102,7 @@ wasm=false
 check=false
 deep=false
 rjtty_only=false
+only=""
 added=""
 added_rjtty=""
 tag=""
@@ -106,6 +118,13 @@ while [ $# -gt 0 ]; do
         --check) check=true ;;
         --deep-check) deep=true ;;
         --rjtty) rjtty_only=true ;;
+        --only)
+            case "${2:-}" in
+                wsprd|jt9|rjtty) only=$2 ;;
+                *) echo "--only needs wsprd, jt9 or rjtty" >&2; exit 2 ;;
+            esac
+            shift
+            ;;
         --add-rjtty)
             [ $# -gt 2 ] || { echo "--add-rjtty needs the release's tag and a directory" >&2; exit 2; }
             tag=$2
@@ -139,12 +158,17 @@ if $release && $rjtty_only; then
     echo "--rjtty builds rjtty alone; --add-rjtty adds it to a release" >&2
     exit 2
 fi
+if [ -n "$only" ] && { $rjtty_only || $deep || [ -n "$added$added_rjtty" ]; }; then
+    echo "--only goes with a build or --release, without --rjtty and --deep-check (--add-built sees from DIR what it holds)" >&2
+    exit 2
+fi
 if $release && [ -n "$version" ]; then
     echo "--version is for a plain build; a release is built as its tag" >&2
     exit 2
 fi
 
 say() { printf '\n== %s\n' "$*"; }
+wants() { [ -z "$only" ] || [ "$only" = "$1" ]; }  # wants PROGRAM: is it being built?
 
 # Emscripten's image, where it is not installed (wasm/build.sh).
 export EMSDK_IMAGE=${EMSDK_IMAGE:-emscripten/emsdk:6.0.13}
@@ -178,16 +202,37 @@ glibc_check() {  # glibc_check PROGRAM: refused when it needs a newer glibc than
     fi
 }
 
-# A dist directory's files for one platform (linux-x86_64, linux-aarch64,
-# windows-x86_64). The model, ft8nn-jt9.onnx, is in every platform's
-# SHA256SUMS but uploaded once.
-dist_assets() {
-    local dir=$1 platform=$2
-    case "$platform" in
-        windows-*) echo "$dir/wsprd-$platform.exe" "$dir/jt9-$platform.exe" "$dir/onnxruntime-$platform.zip" "$dir/SHA256SUMS-$platform" ;;
-        wasm) echo "$dir/jt9-wasm.tgz" "$dir/wsprd-wasm.tgz" "$dir/SHA256SUMS-wasm" ;;
-        *) echo "$dir/wsprd-$platform" "$dir/jt9-$platform" "$dir/onnxruntime-$platform.tgz" "$dir/SHA256SUMS-$platform" ;;
+# wsprd's or jt9's files for one platform (linux-x86_64, linux-aarch64,
+# windows-x86_64, wasm), the program first (rjtty's are apart: rjtty_files).
+program_files() {  # program_files PROGRAM PLATFORM
+    case "$1:$2" in
+        *:wasm) echo "$1-wasm.tgz" ;;
+        wsprd:windows-*) echo "wsprd-$2.exe" ;;
+        wsprd:*) echo "wsprd-$2" ;;
+        jt9:windows-*) echo "jt9-$2.exe onnxruntime-$2.zip ft8nn-jt9.onnx" ;;
+        jt9:*) echo "jt9-$2 onnxruntime-$2.tgz ft8nn-jt9.onnx" ;;
     esac
+}
+platform_files() {  # platform_files DIR PLATFORM: those of the programs DIR holds
+    local p names
+    for p in wsprd jt9; do
+        names=$(program_files "$p" "$2")
+        [ -f "$1/${names%% *}" ] && echo "$names"
+    done
+    return 0
+}
+platform_sums() {  # platform_sums DIR PLATFORM: its SHA256SUMS-PLATFORM (none for no files)
+    local names; names=$(platform_files "$1" "$2")
+    rm -f "$1/SHA256SUMS-$2"
+    # shellcheck disable=SC2086
+    [ -z "$names" ] || (cd "$1" && sha256sum -- $names > "SHA256SUMS-$2")
+}
+# A dist directory's files for one platform, to upload. The model,
+# ft8nn-jt9.onnx, is in every platform's SHA256SUMS but uploaded once.
+dist_assets() {
+    local f
+    for f in $(platform_files "$1" "$2"); do [ "$f" = ft8nn-jt9.onnx ] || echo "$1/$f"; done
+    echo "$1/SHA256SUMS-$2"
 }
 
 # jt9 --nn's ONNX Runtime: loaded only for --nn, from beside jt9 or the
@@ -265,7 +310,7 @@ nn_check() {
 # The notes' section for one platform: where it was built, what it needs,
 # and the checksum.
 section_for() {
-    local dir=$1 platform=$2 needs built_on fence='```'
+    local dir=$1 platform=$2 needs built_on built fence='```'
     case "$platform" in
         linux-x86_64) needs="an x86-64 CPU with AVX2 (Intel since Haswell, AMD since Zen); nothing else to install (for jt9 --nn, ft8nn-jt9.onnx and onnxruntime-linux-x86_64.tgz's library beside jt9)" ;;
         linux-aarch64) needs="64-bit ARM (a Raspberry Pi 4 or 5 on a 64-bit OS, for one); nothing else to install (for jt9 --nn, ft8nn-jt9.onnx and onnxruntime-linux-aarch64.tgz's library beside jt9)" ;;
@@ -275,8 +320,85 @@ section_for() {
     esac
     built_on=$dir/built-on
     [ -f "$dir/built-on-$platform" ] && built_on=$dir/built-on-$platform
-    printf '### %s\n\nBuilt on %s. Needs %s.\n\n%s\n%s\n%s' "$platform" "$(cat "$built_on")" "$needs" \
+    built=$(cat "$built_on")
+    printf '### %s\n\n%sNeeds %s.\n\n%s\n%s\n%s' "$platform" "${built:+Built on $built. }" "$needs" \
         "$fence" "$(cat "$dir/SHA256SUMS-$platform")" "$fence"
+}
+
+# put_section NOTES PLATFORM SECTION: the notes with that platform's section
+# replaced, or added after the other platforms' (rjtty's stays the last).
+put_section() {
+    local body rjtty=""
+    body=$(awk -v h="### $2" '$0 == h { skip = 1; next } /^### / || /^<!-- rjtty -->/ { skip = 0 } !skip' <<<"$1")
+    case "$body" in *"<!-- rjtty -->"*) rjtty="<!-- rjtty -->${body#*<!-- rjtty -->}"; body=${body%%<!-- rjtty -->*} ;; esac
+    while [ "${body%$'\n'}" != "$body" ]; do body=${body%$'\n'}; done
+    printf '%s\n\n%s' "$body" "$3"
+    [ -z "$rjtty" ] || printf '\n\n%s' "$rjtty"
+}
+
+# --- a release of one program (--only) -------------------------------------------
+# Its notes start by saying what is new and which release and commit the
+# others are of; the next one reads that back.
+new_in() {  # new_in NOTES: the one program that release has new, or nothing (all are)
+    sed -n 's/^New in this release: `\([a-z0-9]*\)`, built from .*/\1/p' <<<"$1" | head -1
+}
+from_of() {  # from_of NOTES TAG PROGRAM: the "RELEASE COMMIT" that program is of in release TAG
+    local r
+    r=$(grep -oE "\`$3\` of v[0-9.-]+ \(built from [0-9a-f]{40}\)" <<<"$1" | head -1 | sed -E 's/.* of (v[0-9.-]+) \(built from ([0-9a-f]+)\)/\1 \2/' || true)
+    if [ -z "$r" ]; then
+        # rjtty's section has its own commit (--add-rjtty may have changed it since).
+        if [ "$3" = rjtty ]; then r=$(awk '/^<!-- rjtty -->/ { on = 1 } on' <<<"$1"); else r=$1; fi
+        r=$(grep -oiE 'built from [0-9a-f]{40}' <<<"$r" | head -1 | awk '{ print $3 }' || true)
+        [ -n "$r" ] || { echo "$2's notes do not say what $3 was built from" >&2; return 1; }
+        r="$2 $r"
+    fi
+    echo "$r"
+}
+built_on_of() {  # built_on_of NOTES PLATFORM: what its section says it was built on
+    awk -v h="### $2" '/^### /{ on = ($0 == h) } on' <<<"$1" | sed -n 's/^Built on \(.*\)\. Needs .*/\1/p' | head -1
+}
+built_on_with() {  # built_on_with OLD NEW: OLD, with the new program's NEW beside it where it differs
+    local old; old=$(sed -E "s/; $only: [^;]*//" <<<"$1")
+    if [ -z "$old" ]; then echo "$2 ($only)"; elif [ "$old" = "$2" ]; then echo "$old"; else echo "$old; $only: $2"; fi
+}
+# carry_over TAG DIST DIR: into DIST, every file of release TAG (downloaded to
+# DIR, its checksums checked) that is not $only's, with the checksums and
+# "built on"s of each platform for the two together. Leaves TAG's notes in
+# DIR/notes.
+carry_over() {
+    local tag=$1 dist=$2 dir=$3 f n owner platform old new
+    rm -rf "$dir"; mkdir -p "$dir"
+    gh release view "$tag" --json body -q .body | tr -d '\r' > "$dir/notes"
+    gh release download "$tag" -D "$dir"
+    (cd "$dir" && for f in SHA256SUMS-*; do sha256sum --quiet -c "$f" || exit 1; done) ||
+        { echo "$tag's files do not match its checksums" >&2; return 1; }
+    for f in "$dir"/*; do
+        n=${f##*/}
+        case "$n" in
+            SHA256SUMS-*|notes) continue ;;
+            wsprd-*) owner=wsprd ;;
+            jt9-*|onnxruntime-*|ft8nn-jt9.onnx) owner=jt9 ;;
+            rjtty-*|jtty-*) owner=rjtty ;;
+            *) echo "$tag holds $n, of none of wsprd, jt9 and rjtty" >&2; return 1 ;;
+        esac
+        [ "$owner" = "$only" ] && continue
+        cat "$dir"/SHA256SUMS-* | grep -qF "  $n" || { echo "$tag has no checksum for $n" >&2; return 1; }
+        cp "$f" "$dist/$n"
+        echo "  $n, as in $tag"
+    done
+    for platform in "linux-$arch" linux-aarch64 windows-x86_64 wasm; do
+        old=$(built_on_of "$(cat "$dir/notes")" "$platform") new=""
+        if [ "$only" != rjtty ]; then
+            [ "$platform" = "linux-$arch" ] && new=$(cat "$dist/built-on")
+            [ -f "$dist/built-on-$platform" ] && new=$(cat "$dist/built-on-$platform")
+        fi
+        [ -z "$new" ] || old=$(built_on_with "$old" "$new")
+        echo "$old" > "$dist/built-on-$platform.new"
+    done
+    for platform in "linux-$arch" linux-aarch64 windows-x86_64 wasm; do
+        [ -f "$dist/built-on-$platform.new" ] && mv "$dist/built-on-$platform.new" "$dist/built-on-$platform"
+        platform_sums "$dist" "$platform"
+    done
 }
 
 # --- rjtty ---------------------------------------------------------------------
@@ -431,27 +553,42 @@ fi
 if [ -n "$added" ]; then
     gh auth status >/dev/null 2>&1 || { echo "gh is not logged in: run gh auth login" >&2; exit 1; }
     gh release view "$tag" >/dev/null 2>&1 || { echo "there is no release $tag" >&2; exit 1; }
-    arch=$(cd "$added" && ls wsprd-linux-* 2>/dev/null | head -1 | sed 's/^wsprd-linux-//')
-    [ -n "$arch" ] || { echo "$added holds no wsprd-linux-<arch>" >&2; exit 1; }
-    [ -f "$added/jt9-linux-$arch" ] || { echo "$added holds no jt9-linux-$arch" >&2; exit 1; }
-    for f in $(dist_assets "$added" "linux-$arch") "$added/built-on"; do
-        [ -f "$f" ] || { echo "$added has no $(basename "$f")" >&2; exit 1; }
-    done
-    (cd "$added" && sha256sum --quiet -c "SHA256SUMS-linux-$arch") || { echo "$added: checksums do not match" >&2; exit 1; }
+    only=$(cat "$added/only" 2>/dev/null || true)
+    body=$(gh release view "$tag" --json body -q .body | tr -d '\r')
+    if [ "$(new_in "$body")" != "$only" ]; then
+        new=$(new_in "$body")
+        echo "$tag is a release of ${new:-every program}, and $added a build of ${only:-every program}: build it with ./build.sh --version $tag${new:+ --only $new}" >&2
+        exit 1
+    fi
+    main=${only:-wsprd}
+    arch=$(cd "$added" && ls "$main"-linux-* 2>/dev/null | head -1 | sed "s/^$main-linux-//")
+    [ -n "$arch" ] || { echo "$added holds no $main-linux-<arch>" >&2; exit 1; }
+    [ -n "$only" ] || [ -f "$added/jt9-linux-$arch" ] || { echo "$added holds no jt9-linux-$arch" >&2; exit 1; }
     built=$(cat "$added/version" 2>/dev/null || true)
     if [ "$built" != "$tag" ]; then
         echo "$added was built as ${built:-no version}, not $tag: build it with ./build.sh --version $tag" >&2
         exit 1
     fi
-    say "adding linux-$arch from $added to $tag"
+    if [ "$only" = rjtty ]; then publish_rjtty "$tag" "$added"; exit 0; fi
+    for f in $(dist_assets "$added" "linux-$arch") "$added/built-on"; do
+        [ -f "$f" ] || { echo "$added has no $(basename "$f")" >&2; exit 1; }
+    done
+    (cd "$added" && sha256sum --quiet -c "SHA256SUMS-linux-$arch") || { echo "$added: checksums do not match" >&2; exit 1; }
+    if [ -n "$only" ]; then
+        # The release's other program here: its line kept, its file as it is.
+        t=$(mktemp -d)
+        gh release download "$tag" -p "SHA256SUMS-linux-$arch" -D "$t" >/dev/null 2>&1 || true
+        touch "$t/SHA256SUMS-linux-$arch"
+        cp "$added/SHA256SUMS-linux-$arch" "$t/mine"
+        awk 'NR == FNR { mine[$2]; next } !($2 in mine)' "$t/mine" "$t/SHA256SUMS-linux-$arch" > "$t/kept"
+        if [ "$only" = wsprd ]; then cat "$t/mine" "$t/kept"; else cat "$t/kept" "$t/mine"; fi > "$added/SHA256SUMS-linux-$arch"
+        built_on_with "$(built_on_of "$body" "linux-$arch")" "$(cat "$added/built-on")" > "$added/built-on-linux-$arch"
+        rm -rf "$t"
+    fi
+    say "adding ${only:+$only for }linux-$arch from $added to $tag"
     # shellcheck disable=SC2046
     gh release upload "$tag" $(dist_assets "$added" "linux-$arch") --clobber
-    body=$(gh release view "$tag" --json body -q .body)
-    if ! grep -qx "### linux-$arch" <<<"$body"; then
-        gh release edit "$tag" --notes "$body
-
-$(section_for "$added" "linux-$arch")"
-    fi
+    gh release edit "$tag" --notes "$(put_section "$body" "linux-$arch" "$(section_for "$added" "linux-$arch")")"
     echo "  $(gh release view "$tag" --json url -q .url)"
     if [ "$(latest_holds)" = "$tag" ]; then
         # shellcheck disable=SC2046
@@ -503,6 +640,11 @@ if $release; then
         echo "release $tag already exists" >&2
         exit 1
     fi
+    if [ -n "$only" ]; then
+        prev=$(latest_holds)
+        [ -n "$prev" ] || { echo "there is no release \"latest\" to take the other programs from: release them all, without --only" >&2; exit 1; }
+        echo "$only alone is new; the other programs' files are $prev's"
+    fi
     [ "$tag" != latest ] || { echo "\"latest\" is the newest release's own tag; name the release by its date" >&2; exit 1; }
     echo "will release $(git rev-parse --short HEAD) as $tag"
     version=$tag
@@ -535,14 +677,16 @@ if $rjtty_only; then
 fi
 
 # --- build (Linux, this machine) ---------------------------------------------
-say "building wsprd and jt9 $version (Release)"
+programs="wsprd jt9 rjtty"
+[ -z "$only" ] || programs=$only
+say "building ${programs// /, } $version (Release)"
 rm -rf "$build"
-linux_build "$build" all -DWSPRD_VERSION="$version"
-"$build/wsprd" --version | grep -qF "wsprd $version " || { echo "wsprd was not built as $version" >&2; exit 1; }
-"$build/jt9" -v | grep -qF "jt9 $version " || { echo "jt9 was not built as $version" >&2; exit 1; }
+linux_build "$build" "${only:-all}" -DWSPRD_VERSION="$version"
+! wants wsprd || "$build/wsprd" --version | grep -qF "wsprd $version " || { echo "wsprd was not built as $version" >&2; exit 1; }
+! wants jt9 || "$build/jt9" -v | grep -qF "jt9 $version " || { echo "jt9 was not built as $version" >&2; exit 1; }
 # FFTW is linked in (CMakeLists.txt, libfftw3-dev's libfftw3f.a): a binary
 # that would need it installed is not one to hand out.
-for p in wsprd jt9 rjtty; do
+for p in $programs; do
     if ldd "$build/$p" | grep -q libfftw3; then
         echo "$p needs FFTW's shared library: FFTW's static one (libfftw3f.a, in libfftw3-dev) was not found" >&2
         exit 1
@@ -554,17 +698,20 @@ done
 arch=$(uname -m)
 dist=$build/dist
 mkdir -p "$dist"
-for p in wsprd jt9 rjtty; do
+for p in $programs; do
     cp "$build/$p" "$dist/$p-linux-$arch"
     strip "$dist/$p-linux-$arch"
 done
-ort_pack "linux-$arch" "$dist"
-cp "$root/models/ft8nn-jt9.onnx" "$dist/"
-(cd "$dist" && sha256sum -- "wsprd-linux-$arch" "jt9-linux-$arch" "onnxruntime-linux-$arch.tgz" ft8nn-jt9.onnx > "SHA256SUMS-linux-$arch")
+if wants jt9; then
+    ort_pack "linux-$arch" "$dist"
+    cp "$root/models/ft8nn-jt9.onnx" "$dist/"
+fi
+platform_sums "$dist" "linux-$arch"
 linux_built_on > "$dist/built-on"
 echo "$version" > "$dist/version"
-rjtty_sums "$dist"
-echo "built: $dist/wsprd-linux-$arch, $dist/jt9-linux-$arch, $dist/onnxruntime-linux-$arch.tgz ($version)"
+[ -z "$only" ] || echo "$only" > "$dist/only"
+! wants rjtty || rjtty_sums "$dist"
+echo "built: $(cd "$dist" && ls -d ./*-linux-* | grep -v SHA256SUMS | sed "s#^\.#$dist#" | tr '\n' ' ')($version)"
 
 # --- Windows (Docker, mingw-w64) -----------------------------------------------
 # Needs only the Linux wsprd and jt9 above (wsprd.exe is compared with Linux's
@@ -574,7 +721,7 @@ echo "built: $dist/wsprd-linux-$arch, $dist/jt9-linux-$arch, $dist/onnxruntime-l
 windows_build() {
     command -v docker >/dev/null && docker info >/dev/null 2>&1 ||
         { echo "--windows builds wsprd.exe in Docker: Docker is not usable here" >&2; exit 1; }
-    say "building wsprd.exe and jt9.exe (mingw-w64)"
+    say "building ${programs// /.exe, }.exe (mingw-w64)"
     image=ubersdr-wsprd-win
     wbuild=$build/windows
     docker build -q -t "$image" -f docker/windows.Dockerfile docker >/dev/null
@@ -582,8 +729,8 @@ windows_build() {
     docker run --rm --name "$win_name" -u "$(id -u):$(id -g)" -v "$root:$root:ro" -v "$wbuild:/b" "$image" sh -c "
         cmake -S '$root' -B /b -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=/win/toolchain.cmake \
               -DWSPRD_VERSION='$version' &&
-        cmake --build /b"
-    for p in wsprd jt9 rjtty; do
+        cmake --build /b --target ${only:-all}"
+    for p in $programs; do
         file "$wbuild/$p.exe" | grep -q 'PE32+ executable.*x86-64' || { echo "$p.exe was not built" >&2; exit 1; }
         # One file: any DLL but Windows' own would have to be shipped beside it.
         other=$(docker run --rm --name "$win_name" -v "$wbuild:/b" "$image" x86_64-w64-mingw32-objdump -p "/b/$p.exe" |
@@ -596,6 +743,7 @@ windows_build() {
     # Under wine, when it is there: the same decodes as Linux's of a .c2 (whose
     # FFT is the same on both; a .wav's first FFTs' last bits are FFTW's build's).
     if command -v wine >/dev/null; then
+        if wants wsprd; then
         say "checking wsprd.exe under wine"
         c2=$root/tests/data/wsprd/inputs/sim-types-261010_1200.c2
         for side in linux windows; do
@@ -609,6 +757,8 @@ windows_build() {
                 { echo "wsprd.exe's $f differs from Linux's" >&2; exit 1; }
         done
         echo "wsprd.exe decodes as Linux's does"
+        fi
+        if wants jt9; then
         # jt9.exe: every case of WSJT-X's jt9 whose inputs are here (FST4W's
         # made by --deep-check, or kept from an earlier one) printed and written
         # as WSJT-X's.
@@ -619,22 +769,25 @@ windows_build() {
         rm -rf "$build/ort-windows"; mkdir -p "$build/ort-windows"
         unzip -q "$dist/onnxruntime-windows-x86_64.zip" '*.dll' -d "$build/ort-windows"
         nn_check "$wbuild/jt9-windows-x86_64.exe" "$build/ort-windows" "$build/nn-check-wine" wine
-        say "checking rjtty.exe under wine"
-        rjtty_check "$wbuild/rjtty-windows-x86_64.exe" wine
+        fi
+        if wants rjtty; then
+            say "checking rjtty.exe under wine"
+            rjtty_check "$wbuild/rjtty-windows-x86_64.exe" wine
+        fi
     else
-        echo "wine is not installed: wsprd.exe and jt9.exe are built but not checked"
+        echo "wine is not installed: the Windows programs are built but not checked"
     fi
-    cp "$wbuild/wsprd-windows-x86_64.exe" "$wbuild/jt9-windows-x86_64.exe" "$wbuild/rjtty-windows-x86_64.exe" "$dist/"
-    [ -f "$dist/onnxruntime-windows-x86_64.zip" ] || ort_pack windows-x86_64 "$dist"
-    (cd "$dist" && sha256sum -- wsprd-windows-x86_64.exe jt9-windows-x86_64.exe onnxruntime-windows-x86_64.zip ft8nn-jt9.onnx > SHA256SUMS-windows-x86_64)
+    for p in $programs; do cp "$wbuild/$p-windows-x86_64.exe" "$dist/"; done
+    ! wants jt9 || [ -f "$dist/onnxruntime-windows-x86_64.zip" ] || ort_pack windows-x86_64 "$dist"
+    platform_sums "$dist" windows-x86_64
     compiler=$(docker run --rm --name "$win_name" "$image" x86_64-w64-mingw32-g++ -dumpfullversion)
     echo "$(. /etc/os-release && echo "$PRETTY_NAME"), cross-compiled with mingw-w64 GCC $compiler" > "$dist/built-on-windows-x86_64"
     echo
-    echo "built: $dist/wsprd-windows-x86_64.exe, $dist/jt9-windows-x86_64.exe"
+    for p in $programs; do echo "built: $dist/$p-windows-x86_64.exe"; done
 }
 
 if $windows; then
-    say "building wsprd.exe and jt9.exe in the background (build/windows.log)"
+    say "building ${programs// /.exe, }.exe in the background (build/windows.log)"
     # Its containers by one name, so a failing check here can stop them:
     # docker run hands a SIGTERM on to the container, whose shell ignores it.
     win_name=ubersdr-wsprd-win-$$
@@ -645,7 +798,7 @@ if $windows; then
     kill_tree() { local c; for c in $(pgrep -P "$1"); do kill_tree "$c"; done; kill "$1" 2>/dev/null || true; }
     trap 'kill_tree "$win_pid"; docker kill "$win_name" >/dev/null 2>&1 || true' EXIT
 fi
-if $check; then
+if $check && wants jt9; then
     say "checking jt9 --nn with the packed ONNX Runtime"
     rm -rf "$build/ort-linux"; mkdir -p "$build/ort-linux"
     tar xzf "$dist/onnxruntime-linux-$arch.tgz" -C "$build/ort-linux" libonnxruntime.so.1
@@ -653,24 +806,49 @@ if $check; then
 fi
 
 # --- the check: WSJT-X's own's stored outputs ---------------------------------
-if $check && [ "${WSPRD_SKIP_COMPARE:-0}" != 1 ]; then
-    say "checking wsprd against WSJT-X's wsprd's stored outputs"
-    "$root/scripts/wsprd-stored-check.sh" "$build/wsprd" "$build/stored-wsprd"
+# With 8 CPUs or more the checks run beside each other (each in its own
+# directory of build/, its output in build/check-NAME.log, printed as it is
+# waited for), else one after another.
+check_wsprd=false check_jt9=false
+if $check && wants wsprd && [ "${WSPRD_SKIP_COMPARE:-0}" != 1 ]; then check_wsprd=true; fi
+if $check && wants jt9 && [ "${JT9_SKIP_COMPARE:-0}" != 1 ]; then check_jt9=true; fi
+check_names=() check_pids=() check_says=()
+run_check() {  # run_check NAME WHAT COMMAND...
+    local name=$1 what=$2; shift 2
+    if [ "$(nproc)" -lt 8 ]; then say "$what"; "$@"; return; fi
+    "$@" > "$build/check-$name.log" 2>&1 &
+    check_pids+=($!); check_names+=("$name"); check_says+=("$what")
+}
+if $check_wsprd; then
+    run_check stored-wsprd "checking wsprd against WSJT-X's wsprd's stored outputs" \
+        "$root/scripts/wsprd-stored-check.sh" "$build/wsprd" "$build/stored-wsprd"
 fi
-if $check && [ "${JT9_SKIP_COMPARE:-0}" != 1 ]; then
-    say "checking jt9 against WSJT-X's jt9's stored outputs"
-    "$root/scripts/jt9-wine-check.sh" "$build/jt9" "$build/stored-jt9"
+if $check_jt9; then
+    run_check stored-jt9 "checking jt9 against WSJT-X's jt9's stored outputs" \
+        "$root/scripts/jt9-wine-check.sh" "$build/jt9" "$build/stored-jt9"
 fi
-if $check && [ "${WSPRD_SKIP_COMPARE:-0}" != 1 ] && [ "${JT9_SKIP_COMPARE:-0}" != 1 ]; then
-    say "checking wsprd and jt9 on 32-bit float input against the same samples as 16-bit"
-    "$root/scripts/float-input-check.sh" "$build/wsprd" "$build/jt9" "$build/float-input"
-    say "checking jt9's FT8, FT4 and FT2 on 32-bit float input and through --feed against its 16-bit file mode"
-    "$root/scripts/ft-float-feed-check.sh" "$build/jt9" "$build/ft-float-feed"
-    say "checking jt9's FT8, FT4 and FT2 --fast-subtract (and -w 2) against its decodes as WSJT-X's"
-    "$root/scripts/ft-fast-subtract-check.sh" "$build/jt9" "$build/ft-fast-subtract"
+if $check_wsprd || $check_jt9; then
+    float_wsprd=- float_jt9=-
+    if $check_wsprd; then float_wsprd=$build/wsprd; fi
+    if $check_jt9; then float_jt9=$build/jt9; fi
+    run_check float-input "checking 32-bit float input against the same samples as 16-bit" \
+        "$root/scripts/float-input-check.sh" "$float_wsprd" "$float_jt9" "$build/float-input"
 fi
+if $check_jt9; then
+    run_check ft-float-feed "checking jt9's FT8, FT4 and FT2 on 32-bit float input and through --feed against its 16-bit file mode" \
+        "$root/scripts/ft-float-feed-check.sh" "$build/jt9" "$build/ft-float-feed"
+    run_check ft-fast-subtract "checking jt9's FT8, FT4 and FT2 --fast-subtract (and -w 2) against its decodes as WSJT-X's" \
+        "$root/scripts/ft-fast-subtract-check.sh" "$build/jt9" "$build/ft-fast-subtract"
+fi
+check_failed=""
+for i in "${!check_pids[@]}"; do
+    say "${check_says[i]}"
+    wait "${check_pids[i]}" || check_failed="$check_failed ${check_names[i]}"
+    cat "$build/check-${check_names[i]}.log"
+done
+[ -z "$check_failed" ] || { echo "failed:$check_failed (build/check-*.log)" >&2; exit 1; }
 
-if $check; then
+if $check && wants rjtty; then
     say "checking rjtty against WSJT-X's rjtty's stored outputs"
     rjtty_check "$dist/rjtty-linux-$arch"
 fi
@@ -694,23 +872,30 @@ fi
 
 # --- WebAssembly (Emscripten) -------------------------------------------------
 if $wasm; then
-    say "building jt9's decoders and wsprd for WebAssembly"
+    # (All three are compiled whatever --only says; only what it names is
+    # checked and kept.)
+    say "building ${programs// /, } for WebAssembly"
     "$root/wasm/build.sh" --version "$version" --pack
-    if [ "${WASM_SKIP_CHECK:-0}" != 1 ]; then
-        say "checking the WebAssembly builds against this jt9 and wsprd"
-        "$root/wasm/check.sh" "$build/jt9" "$build/wsprd" "$build/wasm-check"
+    if [ "${WASM_SKIP_CHECK:-0}" != 1 ] && { wants jt9 || wants wsprd; }; then
+        say "checking the WebAssembly builds against the native ones"
+        wasm_jt9=- wasm_wsprd=-
+        if wants jt9; then wasm_jt9=$build/jt9; fi
+        if wants wsprd; then wasm_wsprd=$build/wsprd; fi
+        "$root/wasm/check.sh" "$wasm_jt9" "$wasm_wsprd" "$build/wasm-check"
     fi
-    cp "$root"/wasm/dist/jt9/ubersdr-jt9-wasm-*.tgz "$dist/jt9-wasm.tgz"
-    cp "$root"/wasm/dist/wsprd/ubersdr-wsprd-wasm-*.tgz "$dist/wsprd-wasm.tgz"
-    if [ "${WASM_SKIP_CHECK:-0}" != 1 ]; then
-        say "checking jtty-wasm against WSJT-X's rjtty and receive context"
-        "$root/wasm/check-jtty.sh" "$build/rjtty-check-wasm"
+    if wants jt9; then cp "$root"/wasm/dist/jt9/ubersdr-jt9-wasm-*.tgz "$dist/jt9-wasm.tgz"; fi
+    if wants wsprd; then cp "$root"/wasm/dist/wsprd/ubersdr-wsprd-wasm-*.tgz "$dist/wsprd-wasm.tgz"; fi
+    if wants rjtty; then
+        if [ "${WASM_SKIP_CHECK:-0}" != 1 ]; then
+            say "checking jtty-wasm against WSJT-X's rjtty and receive context"
+            "$root/wasm/check-jtty.sh" "$build/rjtty-check-wasm"
+        fi
+        cp "$root"/wasm/dist/jtty/ubersdr-jtty-wasm-*.tgz "$dist/jtty-wasm.tgz"
     fi
-    cp "$root"/wasm/dist/jtty/ubersdr-jtty-wasm-*.tgz "$dist/jtty-wasm.tgz"
-    (cd "$dist" && sha256sum -- jt9-wasm.tgz wsprd-wasm.tgz > SHA256SUMS-wasm)
+    platform_sums "$dist" wasm
     if command -v emcc >/dev/null; then em=$(emcc -dumpversion); else em=$(docker run --rm "$EMSDK_IMAGE" emcc -dumpversion); fi
     echo "Emscripten $em" > "$dist/built-on-wasm"
-    echo "built: $dist/jt9-wasm.tgz, $dist/wsprd-wasm.tgz"
+    echo "built: $(cd "$dist" && ls ./*-wasm.tgz | sed "s#^\.#$dist#" | tr '\n' ' ')"
 fi
 
 $windows || exit 0
@@ -725,11 +910,32 @@ $release || exit 0
 # --- publish -------------------------------------------------------------------
 say "releasing $tag"
 commit=$(git rev-parse HEAD)
-notes="Built from $commit.
+platforms="linux-$arch windows-x86_64 wasm"
+wsprd_gives="this release" jt9_gives="this release"
+built_from="Built from $commit."
+if [ -n "$only" ]; then
+    say "taking the other programs' files from $prev"
+    carry_over "$prev" "$dist" "$build/prev"
+    prev_notes=$(cat "$build/prev/notes")
+    others=""
+    for p in wsprd jt9 rjtty; do
+        [ "$p" = "$only" ] && continue
+        from=$(from_of "$prev_notes" "$prev" "$p")
+        others="$others${others:+, }\`$p\` of ${from% *} (built from ${from#* })"
+        case "$p" in
+            wsprd) wsprd_gives=${from% *} ;;
+            jt9) jt9_gives=${from% *} ;;
+            rjtty) rjtty_from=${from#* } ;;
+        esac
+    done
+    built_from="New in this release: \`$only\`, built from $commit. The others are the same files as before: $others."
+    platforms="linux-$arch linux-aarch64 windows-x86_64 wasm"
+fi
+notes="$built_from
 
-WSJT-X's \`wsprd\` (567ad29ce's decoder), a drop-in for it: the same options, output and files, byte for byte, in a tenth of its CPU on x86-64 and a sixth on a Raspberry Pi 5. Two options more: \`-n\`, no search for a drifting signal, and each ALL_WSPR.TXT line ending in the signal's spread in Hz; and \`-F\`, each decode's frequency measured to 0.001 Hz. \`wsprd --version\` gives this release.
+WSJT-X's \`wsprd\` (567ad29ce's decoder), a drop-in for it: the same options, output and files, byte for byte, in a tenth of its CPU on x86-64 and a sixth on a Raspberry Pi 5. Two options more: \`-n\`, no search for a drifting signal, and each ALL_WSPR.TXT line ending in the signal's spread in Hz; and \`-F\`, each decode's frequency measured to 0.001 Hz. \`wsprd --version\` gives $wsprd_gives.
 
-And WSJT-X's \`jt9\` for FST4W (FST4W-120 to -1800, and 15, 30 and 60 s), FT8 (\`jt9 -8\`) and FT4 (\`jt9 -5\`), run on WAV files: the same command line, output and files, byte for byte, in about a seventh of its CPU for FST4W, 2.1 to 2.9 times less for FT8 and 2.9 to 4.3 times less for FT4 (x86-64, depths 1 to 3). And FT2 (\`jt9 --ft2\`) as WSJT-X improved 3.2.0's \`jt9\` runs it: improved's FT2 code on the FT4 decoder above, in 4.2 to 6.0 times less CPU than improved's \`jt9\` (x86-64, depths 1 to 3). And MSK144 (\`jt9 -k\`, meteor scatter) as WSJT-X 3.2.0-rc1's \`jt9\` decodes it, in about a quarter of its CPU. Two options more for FST4W: \`--spread fast|exact|off\`, and \`--fine-freq\`, each decode's frequency measured to 0.001 Hz. FST4W, FT8, FT4, FT2 and MSK144 only so far: keep WSJT-X's own \`jt9\` for WSJT-X and its other modes. \`jt9 -v\` gives this release.
+And WSJT-X's \`jt9\` for FST4W (FST4W-120 to -1800, and 15, 30 and 60 s), FT8 (\`jt9 -8\`) and FT4 (\`jt9 -5\`), run on WAV files: the same command line, output and files, byte for byte, in about a seventh of its CPU for FST4W, 2.1 to 2.9 times less for FT8 and 2.9 to 4.3 times less for FT4 (x86-64, depths 1 to 3). And FT2 (\`jt9 --ft2\`) as WSJT-X improved 3.2.0's \`jt9\` runs it: improved's FT2 code on the FT4 decoder above, in 4.2 to 6.0 times less CPU than improved's \`jt9\` (x86-64, depths 1 to 3). And MSK144 (\`jt9 -k\`, meteor scatter) as WSJT-X 3.2.0-rc1's \`jt9\` decodes it, in about a quarter of its CPU. Two options more for FST4W: \`--spread fast|exact|off\`, and \`--fine-freq\`, each decode's frequency measured to 0.001 Hz. FST4W, FT8, FT4, FT2 and MSK144 only so far: keep WSJT-X's own \`jt9\` for WSJT-X and its other modes. \`jt9 -v\` gives $jt9_gives.
 
 - \`wsprd-linux-x86_64\`, \`wsprd-linux-aarch64\`, \`jt9-linux-x86_64\`, \`jt9-linux-aarch64\`: Linux.
 - \`wsprd-windows-x86_64.exe\`, \`jt9-windows-x86_64.exe\`: Windows.
@@ -737,7 +943,8 @@ And WSJT-X's \`jt9\` for FST4W (FST4W-120 to -1800, and 15, 30 and 60 s), FT8 (\
 - \`wsprd-wasm.tgz\`: \`wsprd\` in WebAssembly likewise (WSPR-2 and WSPR-15), its decodes as this \`wsprd\`'s; with \`wsprd\`'s command line for Node.
 - \`ft8nn-jt9.onnx\`, \`onnxruntime-linux-x86_64.tgz\`, \`onnxruntime-linux-aarch64.tgz\`, \`onnxruntime-windows-x86_64.zip\`: for \`jt9 -8 --nn ft8nn-jt9.onnx\` (optional): a neural network tries the FT8 signals WSJT-X's own decoding misses, about 9% more decodes for about 1.5 times the CPU (\`--nn-level 2\`: about 10% for about twice). Put the model and the library from your platform's archive (Microsoft's official ONNX Runtime $ORT_VERSION, with its licence) beside \`jt9\`; without \`--nn\` neither is needed."
 assets=()
-for platform in "linux-$arch" windows-x86_64 wasm; do
+for platform in $platforms; do
+    [ -f "$dist/SHA256SUMS-$platform" ] || continue
     notes="$notes
 
 $(section_for "$dist" "$platform")"
@@ -746,11 +953,13 @@ $(section_for "$dist" "$platform")"
 done
 assets+=("$dist/ft8nn-jt9.onnx")
 rjtty_sums "$dist"
+rjtty_from=${rjtty_from:-$commit}
 # shellcheck disable=SC2207
 assets+=($(rjtty_files "$dist") "$dist/SHA256SUMS-rjtty")
 notes="$notes
 
-$(rjtty_section "$dist/SHA256SUMS-rjtty" "$commit")"
+$(rjtty_section "$dist/SHA256SUMS-rjtty" "$rjtty_from")"
+printf '%s\n' "$notes" > "$build/notes.md"
 gh release create "$tag" "${assets[@]}" --target "$commit" --title "$tag" --notes "$notes" --latest=false
 echo "  $(gh release view "$tag" --json url -q .url)"
 make_latest "$tag" "$commit" "$notes" "${assets[@]}"

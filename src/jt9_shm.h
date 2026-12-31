@@ -36,7 +36,9 @@ struct Options {
 // which each request is from, in an int32 after dec_data_t (memory of
 // sizeof(dec_data_t) + 4 or more; set with the params, under the lock), and
 // its period's start as HHMMSS in nutc. FT8's a7 then has a history for each
-// band (ft8.h's set_band). Read at each FT8 request with ndiskdat set.
+// band (ft8.h's set_band). Read at each FT8 request with ndiskdat set and
+// nagain not; the others (live decodes, a decode again) go to the band decoded
+// last.
 //
 // Attaches to the memory and decodes each request until told to quit (0).
 // The memory not there: said, and abort() as jt9a's "call abort". Memory

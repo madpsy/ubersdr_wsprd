@@ -79,7 +79,8 @@ const Opt OPTS[] = {
      "N"},
     {"shm-band", false, 0,
      "Ours (FT8, with -s): the caller decodes several bands in turn and says which each period is from, in an int32 "
-     "after the shared memory's layout, with the period's start as HHMMSS: a7's history is then kept for each band apart",
+     "after the shared memory's layout, with the period's start as HHMMSS and ndiskdat set (whole periods, not live decodes): a7's history is then kept "
+     "for each band apart",
      ""},
     {"feed", false, 0,
      "Ours (FT8, FT4, FT2, MSK144): read WAV paths from stdin, one a line (PATH or PATH HHMMSS), and decode each as it arrives "

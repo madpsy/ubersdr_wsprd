@@ -15,21 +15,48 @@
 #     options: its lines as the native wsprd's stdout
 #
 #   wasm/check.sh NATIVE_JT9 NATIVE_WSPRD [WORK]
+#
+# NATIVE_JT9 or NATIVE_WSPRD as - leaves that program's checks out. JOBS runs
+# at once (default a third of the CPUs), each in a directory of its own; what
+# they say is printed in order.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
 [ $# -ge 2 ] || { echo "usage: $0 NATIVE_JT9 NATIVE_WSPRD [WORK]" >&2; exit 2; }
-native=$(readlink -f "$1")
-native_wsprd=$(readlink -f "$2")
+native=$1 native_wsprd=$2
+[ "$native" = - ] || native=$(readlink -f "$1")
+[ "$native_wsprd" = - ] || native_wsprd=$(readlink -f "$2")
 work=${3:-$here/build/check}
-[ -x "$native" ] || { echo "no native jt9 at $1" >&2; exit 2; }
-[ -x "$native_wsprd" ] || { echo "no native wsprd at $2" >&2; exit 2; }
+[ "$native" = - ] || [ -x "$native" ] || { echo "no native jt9 at $1" >&2; exit 2; }
+[ "$native_wsprd" = - ] || [ -x "$native_wsprd" ] || { echo "no native wsprd at $2" >&2; exit 2; }
 [ -f "$here/dist/jt9/jt9.cjs" ] && [ -f "$here/dist/wsprd/wsprd.cjs" ] ||
     { echo "no wasm/dist: run wasm/build.sh first" >&2; exit 2; }
 command -v node >/dev/null || { echo "node is needed" >&2; exit 2; }
 
 failed=0
+jobs=${JOBS:-$(( $(nproc) / 3 ))}
+[ "$jobs" -ge 1 ] || jobs=1
+said=$work/said
+rm -rf "$said"; mkdir -p "$said"
+n=0 printed=0
+print_said() {  # those finished, in order; "all": waits for every one
+    while [ "$printed" -lt "$n" ]; do
+        [ -f "$said/$printed.status" ] || { [ "${1:-}" = all ] || return 0; wait -n 2>/dev/null || true; continue; }
+        cat "$said/$printed"
+        [ "$(cat "$said/$printed.status")" = 0 ] || failed=1
+        printed=$((printed + 1))
+    done
+}
+queue() {  # queue FUNCTION ARGS...: run beside the others, once there is room
+    while [ "$(jobs -rp | wc -l)" -ge "$jobs" ]; do wait -n 2>/dev/null || true; done
+    local i=$n
+    n=$((n + 1))
+    # Its status is written last, whatever ends it: a run that dies counts as failed.
+    ( st=1; trap 'echo $st > "$said/$i.tmp"; mv "$said/$i.tmp" "$said/$i.status"' EXIT
+      failed=0; "$@"; st=$failed ) > "$said/$i" 2>&1 &
+    print_said
+}
 run_set() {  # name, mode flags (one word, split here), depth, files...
     local name=$1 flag=$2 d=$3; shift 3
     local dir=$work/$name-d$d
@@ -97,8 +124,9 @@ done
 [ ${#sets[@]} -gt 0 ] || { echo "no FT8, FT4, FT2 or MSK144 recordings under recordings/" >&2; exit 2; }
 echo "the wasm builds against $native and $native_wsprd"
 for s in "${sets[@]}"; do
+    [ "$native" = - ] && break
     mapfile -t wavs < <(ls "$root/recordings/${s%%:*}"/*.wav)
-    for d in 1 2 3; do run_set "${s%%:*}$(tr -d ' ' <<< "${s#*:}" | grep -o -- '--msk-[a-z]*' || true)" "${s#*:}" "$d" "${wavs[@]}"; done
+    for d in 1 2 3; do queue run_set "${s%%:*}$(tr -d ' ' <<< "${s#*:}" | grep -o -- '--msk-[a-z]*' || true)" "${s#*:}" "$d" "${wavs[@]}"; done
 done
 
 # WSPR: the 40 m periods (7.0386 MHz), WSJT-X's sample (14.0956), the
@@ -107,10 +135,12 @@ mapfile -t forty < <(ls "$root"/recordings/40m-wspr-*/*.wav 2>/dev/null)
 sample=$root/recordings/wspr2-150426_0918-14.0956.wav
 mapfile -t c2s < <(ls "$root"/recordings/wsprd-sim/*.c2 2>/dev/null)
 for opts in "-C 500 -o 4" "-C 500 -o 4 -d" "" "-q" "-s" "-B" "-n -C 500 -o 4" "-w -H -C 500"; do
+    [ "$native_wsprd" = - ] && break
     tag=$(tr -d ' ' <<<"${opts:-defaults}")
-    [ ${#forty[@]} -gt 0 ] && run_wsprd "40m$tag" "$opts -f 7.0386" "${forty[@]}"
-    [ -f "$sample" ] && run_wsprd "sample$tag" "$opts -f 14.0956" "$sample"
-    [ ${#c2s[@]} -gt 0 ] && run_wsprd "c2$tag" "$opts" "${c2s[@]}"
+    [ ${#forty[@]} -gt 0 ] && queue run_wsprd "40m$tag" "$opts -f 7.0386" "${forty[@]}"
+    [ -f "$sample" ] && queue run_wsprd "sample$tag" "$opts -f 14.0956" "$sample"
+    [ ${#c2s[@]} -gt 0 ] && queue run_wsprd "c2$tag" "$opts" "${c2s[@]}"
 done
+print_said all
 
 [ "$failed" = 0 ] && echo "the wasm builds decode as the native jt9 and wsprd" || { echo "the wasm builds differ" >&2; exit 1; }

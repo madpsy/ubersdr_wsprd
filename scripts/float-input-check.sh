@@ -16,11 +16,13 @@
 #
 #   scripts/float-input-check.sh WSPRD JT9 [WORK]
 #
+# WSPRD or JT9 as - leaves that program's runs out.
 # Prints a line a run that differs, then the counts; exits 1 on any.
 set -uo pipefail
 (( $# >= 2 )) || { echo "usage: $0 WSPRD JT9 [WORK]" >&2; exit 2; }
-wsprd=$(realpath "$1")
-jt9=$(realpath "$2")
+wsprd=$1 jt9=$2
+[[ $wsprd == - ]] || wsprd=$(realpath "$wsprd")
+[[ $jt9 == - ]] || jt9=$(realpath "$jt9")
 repo=$(cd "$(dirname "$0")/.." && pwd)
 work=$(realpath -m "${3:-$(mktemp -d "${TMPDIR:-/tmp}/float-input.XXXXXX")}")
 rm -rf "$work"; mkdir -p "$work/float"
@@ -99,9 +101,11 @@ for wav in "$repo"/recordings/40m-wspr-20261010-1914/*.wav "$repo"/recordings/ws
     [[ -f $wav ]] || continue
     to_float "$wav" "$work/float/${wav##*/}"
     for opts in "" "-c -C 500 -o 4 -d" "-c -n" "-w -s -B"; do
+        [[ $wsprd == - ]] && continue
         # shellcheck disable=SC2086
         if same "wsprd $opts ${wav#"$repo"/}" "$wav" "$wsprd" $opts; then pass=$((pass + 1)); else fail=$((fail + 1)); fi
     done
+    [[ $jt9 == - ]] && continue
     if same "jt9 --fst4w ${wav#"$repo"/}" "$wav" "$jt9" -p 120 --fst4w -f 1500 -F 100 -d 3; then pass=$((pass + 1)); else fail=$((fail + 1)); fi
 done
 # MSK144: each distinct (recordings, options) of the corpus's jt9 cases: one
@@ -110,6 +114,7 @@ done
 declare -A seen_msk=()
 mskn=0
 while IFS= read -r a; do
+    [[ $jt9 == - ]] && break
     read -r -a toks < "$a"
     wav= opts=() nwav=0 skip=0 wavs=() feed=0
     for ((i = 1; i < ${#toks[@]}; i++)); do
