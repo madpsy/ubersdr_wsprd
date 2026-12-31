@@ -27,6 +27,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <map>
 #include <memory>
 #include <ostream>
 #include <string>
@@ -112,6 +113,13 @@ public:
     // The same on float samples, as call()'s.
     Period period(const float* samples, size_t n, int nutc, const Params& p, size_t fifty = 180000,
                   const std::function<void(int)>& after_call = {});
+
+    // Ours (jt9 -s --shm-band): the band the next period comes from, any number the caller likes, and its nutc
+    // (HHMMSS). One decoder can then serve several bands in turn: what it keeps from one period to the next to
+    // find a repeat (a7's tables, and --nn's own history) is kept for each band apart; everything else is
+    // filled anew each period, or (packjt77's callsign tables) wanted from every band. A table not from exactly
+    // 30 s before is emptied: a slot was missed, and its calls are old. Never called: one history, as WSJT-X.
+    void set_band(int band, int nutc);
 
     // decoded.txt as decoder.f90 leaves it in its temp dir: absent until a
     // call passes the RMS gate (opened with status 'unknown'), then the
@@ -242,6 +250,22 @@ private:
     void set_msg0(int e, const std::string& m);
     int jseq() const;
     void set_jseq(int v);
+
+    // Ours (set_band): the histories of the bands not being decoded now. a7t: the time of day (s) of the last
+    // period saved in each jseq's table, -1 none.
+    struct BandHistory {
+        std::vector<unsigned char> a7mem = std::vector<unsigned char>(A7_END, 0);
+        bool a7d_first = true;
+        int nutc0 = -1;
+        int ndec[2][2] = {};
+        int a7t[2] = {-1, -1};
+        std::deque<CtxSlot> ctx_hist;
+    };
+    void swap_history(BandHistory& h);
+    std::map<int, BandHistory> bands_;
+    bool banded_ = false;
+    int band_ = 0;
+    int a7t_[2] = {-1, -1};
 
     // decoder.f90's
     bool ltry_a8_ = false;

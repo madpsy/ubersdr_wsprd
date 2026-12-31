@@ -28,9 +28,16 @@ struct Options {
     bool fast_subtract = false;  // ours, --fast-subtract: not in the memory's params, so taken from the command line
     std::shared_ptr<ft8::NnMetric> nn;  // ours, --nn MODEL (FT8): likewise from the command line; null: none
     int nn_level = 1;                   // ours, --nn-level N (1 or 2)
+    bool band = false;                  // ours, --shm-band: an int32 band number follows the layout (FT8's a7, below)
     std::string program = "jt9";
 };
 
+// Options::band: a caller that decodes several bands in turn with one jt9 says
+// which each request is from, in an int32 after dec_data_t (memory of
+// sizeof(dec_data_t) + 4 or more; set with the params, under the lock), and
+// its period's start as HHMMSS in nutc. FT8's a7 then has a history for each
+// band (ft8.h's set_band). Read at each FT8 request with ndiskdat set.
+//
 // Attaches to the memory and decodes each request until told to quit (0).
 // The memory not there: said, and abort() as jt9a's "call abort". Memory
 // smaller than jt9_commons.h's layout: said, status 2.

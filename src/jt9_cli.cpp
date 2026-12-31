@@ -77,6 +77,10 @@ const Opt OPTS[] = {
      "Ours (FT8, with --nn): 1 (default) or 2: how hard the network tries on each candidate (2: more "
      "decodes for more CPU)",
      "N"},
+    {"shm-band", false, 0,
+     "Ours (FT8, with -s): the caller decodes several bands in turn and says which each period is from, in an int32 "
+     "after the shared memory's layout, with the period's start as HHMMSS: a7's history is then kept for each band apart",
+     ""},
     {"feed", false, 0,
      "Ours (FT8, FT4, FT2, MSK144): read WAV paths from stdin, one a line (PATH or PATH HHMMSS), and decode each as it arrives "
      "with one decoder for all, as one jt9 -s does period after period (MSK144: each file starts afresh); after each file's lines and <DecodeFinished>, <FileDone> PATH N",
@@ -306,6 +310,7 @@ int decode(bool read_files, const std::string& shm_key, int mode, fst4w::FileMod
         so.fast_subtract = f8.fast_subtract;
         so.nn = f8.nn;
         so.nn_level = f8.nn_level;
+        so.band = f8.shm_band;
         return jt9_shm::run(so, cwd, out, live_err ? *live_err : err);
     }
     std::vector<std::string> files(args.begin() + g.offset, args.begin() + g.offset + g.remain);
@@ -365,6 +370,10 @@ int run(const std::vector<std::string>& args, const std::string& cwd, std::ostre
         const std::string& v = g.optarg;
         if (g.opt && !g.opt->chr && std::strcmp(g.opt->name, "fast-subtract") == 0) {
             f8.fast_subtract = true;
+            continue;
+        }
+        if (g.opt && !g.opt->chr && std::strcmp(g.opt->name, "shm-band") == 0) {
+            f8.shm_band = true;
             continue;
         }
         if (g.opt && !g.opt->chr && std::strcmp(g.opt->name, "nn") == 0) {

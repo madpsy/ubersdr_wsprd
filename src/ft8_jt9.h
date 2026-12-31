@@ -39,6 +39,7 @@ struct FileMode {
     bool fast_subtract = false;                   // ours, --fast-subtract (ft8.h's Params; FT4's, FT2's too)
     std::shared_ptr<NnMetric> nn;                 // ours: --nn MODEL (FT8 only, ft8_nn.h)
     int nn_level = 1;                             // ours: --nn-level N (1 or 2)
+    bool shm_band = false;                        // ours: --shm-band (-s only, jt9_shm.h)
     bool msk_shmsg = false, msk_swl = false;      // ours, --msk-shmsg and --msk-swl (MSK144's bshmsg and bswl)
     std::string mycall = "K1ABC", hiscall = "W9XYZ", hisgrid = "EN37";  // -c, -x, -g as read ("b": none)
 };

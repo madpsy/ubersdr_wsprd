@@ -194,7 +194,7 @@ Decoder::~Decoder() = default;
 size_t Decoder::memory() const {
     auto b = [](const auto& v) { return v.capacity() * sizeof(v[0]); };
     size_t n = sizeof(*this) + fe_.heap_bytes() + b(dd_) + b(dd1_) + b(itone_save_) + b(sbase_) + b(candidate_) +
-               b(a7mem_) + b(a8_cd0_) + b(a8_csymb_) + decoded_text_.capacity() + decoded_pending_.capacity();
+               b(a7mem_) * (1 + bands_.size()) + b(a8_cd0_) + b(a8_csymb_) + decoded_text_.capacity() + decoded_pending_.capacity();
     for (const std::string& m : allmessages_) n += sizeof m + m.capacity();
     return n + 2 * static_cast<size_t>(NPTS) * sizeof(int16_t);  // period()'s id2 and id2a
 }
@@ -223,6 +223,27 @@ std::string Decoder::msg0(int e) const {
 void Decoder::set_msg0(int e, const std::string& m) {
     const size_t o = A7_MSG0 + 37 * static_cast<size_t>(e);
     for (size_t q = 0; q < 37 && o + q < A7_END; ++q) a7mem_[o + q] = static_cast<unsigned char>(m[q]);
+}
+
+void Decoder::swap_history(BandHistory& h) {
+    std::swap(a7mem_, h.a7mem);
+    std::swap(a7d_first_, h.a7d_first);
+    std::swap(nutc0_, h.nutc0);
+    std::swap(ndec_, h.ndec);
+    std::swap(a7t_, h.a7t);
+    std::swap(ctx_hist_, h.ctx_hist);
+}
+
+void Decoder::set_band(int band, int nutc) {
+    if (banded_ && band != band_) {
+        swap_history(bands_[band_]);
+        swap_history(bands_[band]);
+    }
+    banded_ = true;
+    band_ = band;
+    const int t = nutc / 10000 * 3600 + nutc / 100 % 100 * 60 + nutc % 100;
+    const int j = (nutc / 5) % 2;  // decode()'s jseq
+    if (a7t_[j] < 0 || (t - a7t_[j] + 86400) % 86400 != 30) ndec_[j][1] = 0;  // the rotation then keeps none
 }
 
 int Decoder::jseq() const {
@@ -427,6 +448,8 @@ void Decoder::decode(const S* iwave16, const Params& p, int nutc, int nzhsym, in
         ndec_[jseq_][0] = iz;
         ndec_[jseq_][1] = 0;
         nutc0_ = nutc;
+        // Ours (set_band): here, not there, since a period the RMS gate skips leaves the table as it was.
+        if (banded_) a7t_[jseq_] = nutc / 10000 * 3600 + nutc / 100 % 100 * 60 + nutc % 100;
         for (int i = 1; i <= 200; ++i) set_dt0(a7(i, jseq_, 1), 0.0f);
         for (int i = 1; i <= 200; ++i) set_f0(a7(i, jseq_, 1), 0.0f);
     }

@@ -630,6 +630,17 @@ decoders' own). `--fast-subtract`, `--nn` and `--nn-level` (FT8)
 are taken from `jt9`'s command line, as for files: the shared memory has
 no room for them.
 
+`--shm-band` (ours; FT8) is for a caller that decodes several bands in turn
+with one `jt9`. FT8's a7 pass looks for the stations it decoded 30 s earlier
+again, and WSJT-X keeps one table of them, which is right for one receiver on
+one band: with several bands in turn, a7 tries one band's calls on another.
+With this option the caller puts the band (any `int32`, the same one each time)
+after the layout, in memory of `sizeof(dec_data_t) + 4` bytes or more, and the
+period's start as HHMMSS in `nutc`; a7 then keeps a table for each band, and
+drops one that is not from exactly 30 s before. All the other decodes are the
+same. The seconds matter: a7 tells odd periods from even by them. Without the
+option nothing changes.
+
 FT8 (`nmode` 8), FT4 (5) and FT2 (52) only. A request for another mode,
 or for FT8's multithreaded decoder (`lmultift8`), its Fox or SuperFox mode or
 an EME delay, is said once on stderr and answered with `<DecodeFinished>`
